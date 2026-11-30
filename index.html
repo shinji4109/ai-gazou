@@ -236,10 +236,18 @@ const ANON='0000000000';
 const AGENT='ai-gazo-kobo:2.0:anonymous';
 const PICKS=[
   ['写真リアル','Juggernaut XL'],
+  ['日本人（実写）','@jp'],
   ['なんでも','AlbedoBase XL (SDXL)'],
   ['アニメ','Nova Anime XL'],
   ['軽くて速い','Deliberate']
 ];
+// 「日本人（実写）」はアジア人に強い実写系Ponyモデル2つをまとめて指定（どちらか空いている方が担当）
+const GROUPS={'@jp':['SwamPonyXL','White Pony Diffusion 4']};
+const modelsOf=m=>GROUPS[m]||[m];
+const pickLabel=m=>{const x=PICKS.find(p=>p[1]===m);return x?x[0]:m};
+const isPony=m=>modelsOf(m).some(x=>/pony/i.test(x));
+const PONY_POS='score_9, score_8_up, score_7_up';
+const PONY_NEG='score_4, score_5, score_6';
 const STYLES=[
   ['おまかせ',''],
   ['写真','photorealistic, 35mm photograph, natural lighting, highly detailed'],
@@ -295,7 +303,7 @@ const NETMSG=()=>inPreview()
   :'通信できませんでした。電波を確認して、もう一度押してください。';
 function shape(w,h){stage.style.aspectRatio=w+' / '+h;stage.style.width='min(100%, calc(68vh * '+(w/h).toFixed(4)+'))'}
 function prof(name){
-  const n=String(name).toLowerCase();
+  const n=String(modelsOf(name)[0]).toLowerCase();
   if(/flux|schnell/.test(n))return{xl:true,steps:4,cfg:1,sampler:'k_euler'};
   if(/turbo|lightning|hyper|lcm/.test(n))return{xl:true,steps:8,cfg:1.5,sampler:'k_euler'};
   const xl=/(^|[^a-z])xl([^a-z]|$)|sdxl|pony|illustrious|noob|qwen|z-image|krea|cascade|moss|anima/.test(n);
@@ -332,7 +340,8 @@ function display(it,blob,src){
   const u=src||(mainURL=URL.createObjectURL(blob));
   out.classList.remove('on');out.src=u;out.alt=it.text;void out.offsetWidth;out.classList.add('on');
   shape(it.w,it.h);ph.hidden=true;cur=it;cur.blob=blob||null;acts.hidden=false;
-  $('#cap').textContent=it.text+'（'+it.model+(it.nsfw?'・成人向けON':'')+'）';
+  const used=it.used&&it.used!==it.model?'／'+it.used:'';
+  $('#cap').textContent=it.text+'（'+pickLabel(it.model)+used+(it.nsfw?'・成人向けON':'')+'）';
 }
 
 /* ---------- 生成ジョブ（同時に最大3件） ---------- */
@@ -364,7 +373,10 @@ async function startJob(base){
   const p=prof(it.model);
   const params={sampler_name:p.sampler,cfg_scale:p.cfg,steps:p.steps,width:it.w,height:it.h,n:it.n,seed:String(it.seed)};
   if(it.n>1)params.seed_variation=1;
-  const body={prompt:it.neg?it.full+' ### '+it.neg:it.full,params,nsfw:!!it.nsfw,censor_nsfw:!it.nsfw,models:[it.model],r2:false,shared:false,trusted_workers:false,slow_workers:true};
+  const pony=isPony(it.model);
+  if(pony)params.clip_skip=2;
+  const pos=(pony?PONY_POS+', ':'')+it.full,negAll=[it.neg,pony?PONY_NEG:''].filter(Boolean).join(', ');
+  const body={prompt:negAll?pos+' ### '+negAll:pos,params,nsfw:!!it.nsfw,censor_nsfw:!it.nsfw,models:modelsOf(it.model),r2:false,shared:false,trusted_workers:false,slow_workers:true};
   try{
     let r=null;
     for(let tries=0;;tries++){
@@ -381,7 +393,7 @@ async function startJob(base){
       if(Date.now()-t0>LIMIT)throw new Error('10分たっても完成しませんでした。混み合っています。');
       const c=await api('/generate/check/'+job.hid);
       if(c.faulted)throw new Error('生成中にエラーが起きました。もう一度お試しください。');
-      if(c.is_possible===false)throw new Error('この条件で生成できるワーカーが今いません。モデルを変えるか、少し時間をおいてください。');
+      if(c.is_possible===false)throw new Error('この条件で生成できるワーカーが今いません。'+(it.model==='@jp'?'「ほかのモデルを選ぶ」から majicMIX realistic に切り替えてみてください。':'モデルを変えるか、少し時間をおいてください。'));
       if(c.done)break;
       const sec=Math.floor((Date.now()-t0)/1000),got=it.n>1&&c.finished>0?`・${c.finished}/${it.n}枚完成`:'';
       if(c.processing>0)setJob(job,'生成中…',sec+'秒経過'+got);
@@ -396,7 +408,7 @@ async function startJob(base){
       if(/^https?:/.test(g.img)){try{const rr=await fetch(g.img);if(rr.ok)blob=await rr.blob()}catch(e){} if(!blob)src=g.img}
       else blob=b64blob(g.img);
       if(g.state==='csam')blocked++;else if(g.censored||g.state==='censored')black++;
-      const item=Object.assign({},it,{id:newId(),seed:Number(g.seed)||it.seed,worker:g.worker_name||''});
+      const item=Object.assign({},it,{id:newId(),seed:Number(g.seed)||it.seed,worker:g.worker_name||'',used:typeof g.model==='string'?g.model:''});
       items.push({item,blob,src});
       if(blob)await DB.put(Object.assign({},item,{blob}));
     }
@@ -524,6 +536,9 @@ function refreshChips(){
   mark($('#sizes'),c=>Number(c.dataset.i)===st.ratio);
   mark($('#counts'),c=>Number(c.dataset.n)===st.n);
   mark($('#models'),c=>c.dataset.m===st.model);
+  $('#modelnote').textContent=st.model==='@jp'
+    ?'アジア人に強い実写モデル（SwamPonyXL と White Pony Diffusion 4）のうち、空いている方が担当します。「20代の日本人女性」のように年齢も書くと安定します。担当できるパソコンが少ないため、時間帯によっては失敗します。'
+    :'（台）は今動いているワーカー数。多いほど速く出やすいです。';
   const sel=$('#allmodels');
   if([...sel.options].some(o=>o.value===st.model)&&!PICKS.some(p=>p[1]===st.model))sel.value=st.model;else sel.value='';
   $('#nsfw').checked=!!st.nsfw;updMode();
@@ -611,10 +626,11 @@ async function loadModels(){
     const list=await api('/status/models?type=image');
     const ms=(Array.isArray(list)?list:[]).filter(m=>m&&typeof m.name==='string'&&Number(m.count)>0).sort((a,b)=>b.count-a.count);
     const cnt=new Map(ms.map(m=>[m.name,Number(m.count)]));
-    $('#models').querySelectorAll('.chip').forEach(c=>{c.querySelector('small').textContent=cnt.has(c.dataset.m)?`${cnt.get(c.dataset.m)}台`:'停止中'});
+    const total=m=>modelsOf(m).reduce((a,x)=>a+(cnt.get(x)||0),0);
+    $('#models').querySelectorAll('.chip').forEach(c=>{const t=total(c.dataset.m);c.querySelector('small').textContent=t?`${t}台`:'停止中'});
     sel.innerHTML='<option value="">ほかのモデルを選ぶ（'+ms.length+'種類）</option>'+ms.map(m=>`<option value="${esc(m.name)}">${esc(m.name)}（${Number(m.count)}台）</option>`).join('');
     if(!cnt.has(st.model)&&!PICKS.some(p=>p[1]===st.model)){st.model=PICKS[0][1];saveSet()}
-    if(cnt.size&&!cnt.has(st.model))say(`「${st.model}」は今動いていません。別のモデルを選ぶと早く出ます。`);
+    if(cnt.size&&!total(st.model))say(`「${pickLabel(st.model)}」は今動いていません。別のモデルを選ぶと早く出ます。`);
   }catch(e){
     sel.innerHTML='<option value="">モデル一覧を読み込めませんでした</option>';
     if(isNet(e))say(NETMSG(),true);
