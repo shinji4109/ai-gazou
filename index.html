@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI画像工房</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/*
+VOICE: 気さくで手早い道具。説明は短く。
+IDEA: リソグラフ印刷の刷り場。ピンクと青の二色刷り、少しずれた版。
+PICTURE: 生成結果を「刷り上がった一枚」として大きく見せるキャンバス。
+COLOUR and TYPE: 白地＋蛍光ピンク＋リソブルー / Dela Gothic One + Zen Kaku Gothic New
+LAYOUT: 1カラム。タイトル → キャンバス → 入力 → 履歴。
+*/
+:root{
+  --bg:#ffffff;--ink:#16161a;--mute:#5e5e66;--line:#dedbd6;--card:#f5f4f1;--veil:rgba(255,255,255,.86);
+  --pink:#ff48b0;--blue:#0078bf;--blueInk:#005a91;--hot:#c4107a;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#121214;--ink:#f1f0ee;--mute:#a9a8b0;--line:#34343a;--card:#1d1d21;--veil:rgba(18,18,20,.86);--blueInk:#5cb6ee;--hot:#ff7cc6}
+}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Zen Kaku Gothic New",system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;overflow-x:clip}
+.wrap{max-width:760px;margin:0 auto;padding:22px max(4vw,16px) 48px}
+header{display:flex;align-items:flex-end;justify-content:space-between;gap:10px 16px;flex-wrap:wrap;margin-bottom:18px}
+h1{font-family:"Dela Gothic One",sans-serif;font-weight:400;font-size:clamp(30px,7vw,44px);line-height:1.05;margin:0;text-shadow:3px 3px 0 var(--pink)}
+.lead{margin:6px 0 0;color:var(--mute);font-size:14px}
+.badge{font-size:13px;font-weight:700;color:var(--blueInk);border:1.5px solid currentColor;border-radius:999px;padding:3px 12px;white-space:nowrap}
+.badge.adult{color:var(--hot)}
+.stage{position:relative;margin:0 auto;border-radius:10px;overflow:hidden;background:var(--card);aspect-ratio:1/1;width:100%;box-shadow:6px 6px 0 var(--pink)}
+.ph{position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:24px;color:var(--mute);font-size:15px;
+  background:radial-gradient(circle,rgba(255,72,176,.5) 1.4px,transparent 1.9px) 0 0/14px 14px,radial-gradient(circle,rgba(0,120,191,.42) 1.4px,transparent 1.9px) 7px 7px/14px 14px,var(--card)}
+.ph b{display:block;font-family:"Dela Gothic One",sans-serif;font-weight:400;font-size:22px;color:var(--ink);margin-bottom:4px}
+.ph span{background:var(--card);padding:2px 8px;border-radius:6px}
+.stage img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0;transition:opacity .5s}
+.stage img.on{opacity:1}
+.veil{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:10px;background:var(--veil);font-weight:700;text-align:center;padding:16px}
+.veil small{font-weight:400;color:var(--mute);font-size:13px}
+.veil[hidden],.ph[hidden]{display:none}
+.stage.busy .ph>div{visibility:hidden}
+.bar{width:220px;max-width:60vw;height:10px;border-radius:99px;background:repeating-linear-gradient(-45deg,var(--pink) 0 10px,var(--blue) 10px 20px);background-size:28.28px 28.28px;animation:slide 1s linear infinite}
+@keyframes slide{to{background-position:28.28px 0}}
+.cap{margin:14px 0 0;font-size:14px;color:var(--mute);overflow-wrap:anywhere}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.acts[hidden]{display:none}
+.btn{appearance:none;font:inherit;font-size:15px;font-weight:700;min-height:44px;padding:0 16px;border-radius:999px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;white-space:nowrap}
+.btn:hover{border-color:var(--ink)}
+.msg{margin:14px 0 0;padding:10px 14px;border-radius:10px;background:var(--card);font-size:14px;overflow-wrap:anywhere}
+.msg[hidden]{display:none}
+.msg.alert{background:#fde7f3;color:#5a0636}
+@media (prefers-color-scheme:dark){.msg.alert{background:#3a1029;color:#ffd6ec}}
+.en{margin-top:10px;padding:10px 14px;border-radius:10px;border:1.5px dashed var(--line);font-size:14px}
+.en[hidden]{display:none}
+.en b{display:block;font-size:12px;color:var(--mute);font-weight:700;margin-bottom:2px}
+.en p{margin:0;overflow-wrap:anywhere;white-space:pre-line}
+.trow{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-top:10px}
+input[type=email]{font:inherit;font-size:16px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);min-height:44px;padding:0 12px;width:100%}
+.field{margin-top:26px}
+.lab{display:block;font-weight:700;margin-bottom:8px}
+.hint{font-size:13px;color:var(--mute);margin:8px 0 0}
+textarea,select,input[type=number],input[type=password]{font:inherit;font-size:16px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink)}
+textarea{width:100%;line-height:1.5;padding:12px 14px;resize:vertical}
+#prompt{min-height:100px}
+#neg{min-height:64px;font-size:15px}
+select{width:100%;min-height:44px;padding:0 10px;margin-top:10px}
+input[type=number],input[type=password]{min-height:44px;padding:0 12px}
+input[type=number]{width:11em}
+input[type=password]{width:100%}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{appearance:none;font:inherit;font-size:14px;min-height:44px;padding:0 15px;border-radius:999px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700}
+.chip small{font-weight:400;opacity:.75;margin-left:4px}
+.ex{margin-top:10px}
+.ex .chip{font-size:13px;border-style:dashed;color:var(--mute)}
+.adultbox{margin-top:26px;display:flex;align-items:flex-start;gap:12px;padding:14px 16px;border-radius:12px;border:1.5px solid var(--line);cursor:pointer}
+.adultbox input{width:22px;height:22px;margin:2px 0 0;accent-color:var(--hot);flex:none}
+.adultbox b{display:block}
+.adultbox span{font-size:13px;color:var(--mute)}
+.adultbox.on{border-color:var(--hot)}
+.go{display:block;width:100%;margin-top:24px;min-height:60px;border:0;border-radius:14px;background:var(--blue);color:#fff;font-family:"Dela Gothic One",sans-serif;font-size:20px;cursor:pointer;box-shadow:4px 4px 0 var(--pink)}
+.go:active{transform:translate(2px,2px);box-shadow:2px 2px 0 var(--pink)}
+.go:disabled{background:var(--mute);box-shadow:none;cursor:default;transform:none}
+.note{font-size:13px;color:var(--mute);margin:10px 0 0;text-align:center}
+details{margin-top:24px;border:1.5px solid var(--line);border-radius:12px;padding:0 16px}
+summary{min-height:50px;display:flex;align-items:center;font-weight:700;cursor:pointer}
+.set{padding-bottom:14px}
+.row{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;margin:8px 0}
+.chk{display:inline-flex;align-items:center;gap:8px;min-height:44px;cursor:pointer}
+.chk input{width:20px;height:20px;accent-color:var(--blue)}
+a{color:var(--blueInk)}
+.hh{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:44px}
+h2{font-family:"Dela Gothic One",sans-serif;font-weight:400;font-size:22px;line-height:1.2;margin:0}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin-top:14px}
+.th{position:relative;aspect-ratio:1;border-radius:8px;overflow:hidden;background:var(--card);border:0;padding:0;cursor:pointer}
+.th img{width:100%;height:100%;object-fit:cover;display:block}
+.empty{color:var(--mute);font-size:14px;grid-column:1/-1;margin:0}
+footer{margin-top:44px;padding-top:16px;border-top:1.5px solid var(--line);font-size:13px;color:var(--mute)}
+footer p{margin:0 0 8px}
+.btn:focus-visible,.chip:focus-visible,.go:focus-visible,.th:focus-visible,summary:focus-visible,textarea:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){.bar{animation:none}.stage img{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>AI画像工房</h1>
+      <p class="lead">無料・登録なしで使える画像生成（AI Horde）</p>
+    </div>
+    <span class="badge" id="mode">全年齢</span>
+  </header>
+
+  <div class="stage" id="stage">
+    <div class="ph" id="ph"><div><b>ここに刷り上がります</b><span>下に内容を書いて「画像をつくる」</span></div></div>
+    <img id="out" alt="">
+    <div class="veil" id="veil" hidden>
+      <div class="bar"></div>
+      <div id="vstate">送信中…</div>
+      <small id="vsub"></small>
+      <button type="button" class="btn" id="cancel">キャンセル</button>
+    </div>
+  </div>
+  <p class="cap" id="cap"></p>
+  <div class="acts" id="acts" hidden>
+    <button type="button" class="btn" id="share">保存・共有</button>
+    <button type="button" class="btn" id="again">別バージョン</button>
+    <button type="button" class="btn" id="copy">プロンプトをコピー</button>
+  </div>
+  <p class="msg" id="msg" role="status" hidden></p>
+
+  <div class="field">
+    <label class="lab" for="prompt">どんな画像？（日本語でOK）</label>
+    <textarea id="prompt" placeholder="例：夕暮れの縁側でねむる三毛猫、あたたかい光"></textarea>
+    <div class="chips ex" id="ex"></div>
+    <div class="trow">
+      <label class="chk"><input type="checkbox" id="autotr">日本語を自動で英訳する</label>
+      <button type="button" class="btn" id="trbtn">英訳を確認</button>
+    </div>
+    <div class="en" id="enbox" hidden><b>モデルに渡す英語</b><p id="entext"></p></div>
+    <p class="hint">モデルは英語しか理解しないため、日本語は生成の前に英語へ翻訳してから送ります。英語で書いた場合はそのまま送ります。</p>
+  </div>
+
+  <div class="field">
+    <label class="lab" for="neg">入れたくないもの（日本語でもOK・任意）</label>
+    <textarea id="neg"></textarea>
+  </div>
+
+  <div class="field">
+    <span class="lab">モデル（絵柄のエンジン）</span>
+    <div class="chips" id="models"></div>
+    <select id="allmodels" aria-label="ほかのモデル"><option value="">ほかのモデルを選ぶ（一覧を読み込み中…）</option></select>
+    <p class="hint" id="modelnote">（台）は今動いているワーカー数。多いほど速く出やすいです。</p>
+  </div>
+
+  <div class="field">
+    <span class="lab">スタイル</span>
+    <div class="chips" id="styles"></div>
+  </div>
+
+  <div class="field">
+    <span class="lab">かたち</span>
+    <div class="chips" id="sizes"></div>
+  </div>
+
+  <label class="adultbox" id="adultbox">
+    <input type="checkbox" id="nsfw">
+    <div><b>成人向け（NSFW）を許可する</b><span>18歳以上の方向け。オンにすると成人向けを許可したワーカーだけが担当するため、待ち時間が長くなりやすいです。オフのときは、うっかり出た成人向け画像は黒塗りで返ります。</span></div>
+  </label>
+
+  <button type="button" class="go" id="go">画像をつくる</button>
+  <p class="note" id="gonote">登録なしは順番待ちが最後尾です。数十秒〜数分かかることがあります。</p>
+
+  <details>
+    <summary>こまかい設定</summary>
+    <div class="set">
+      <div class="row">
+        <label for="seed">シード</label>
+        <input type="number" id="seed" min="0" step="1" inputmode="numeric">
+        <label class="chk"><input type="checkbox" id="lock">固定する</label>
+      </div>
+      <p class="hint">同じ内容・同じシード・同じモデルなら、ほぼ同じ絵になります。</p>
+      <div class="field" style="margin-top:14px">
+        <label class="lab" for="trmail">翻訳の回数を増やす（メールアドレス・任意）</label>
+        <input type="email" id="trmail" placeholder="空欄なら1日あたり約5,000文字まで" autocomplete="email">
+        <p class="hint">翻訳は MyMemory という無料サービスを使います。メールアドレスを入れると、1日の上限が約5,000文字から約50,000文字に増えます（登録や確認メールは不要）。</p>
+      </div>
+      <div class="field" style="margin-top:14px">
+        <label class="lab" for="key">AI Horde のAPIキー（任意）</label>
+        <input type="password" id="key" placeholder="空欄なら匿名（0000000000）で使います" autocomplete="off" spellcheck="false">
+        <p class="hint"><a href="https://aihorde.net/register" target="_blank" rel="noopener">aihorde.net/register</a> で無料登録するとキーがもらえ、順番待ちで優先されます。キーはこの端末のブラウザにだけ保存されます。</p>
+      </div>
+    </div>
+  </details>
+
+  <div class="hh">
+    <h2>これまでの画像</h2>
+    <button type="button" class="btn" id="clear" hidden>履歴を消す</button>
+  </div>
+  <div class="grid" id="grid"></div>
+
+  <footer>
+    <p>画像は <a href="https://aihorde.net" target="_blank" rel="noopener">AI Horde</a>（非営利団体 Haidra が運営する、ボランティアのGPUによるオープンソースの生成ネットワーク）で作っています。</p>
+    <p>書いた内容は、生成を担当するボランティアのワーカーに送られます。ワーカーにあなたのIPやIDは渡りませんが、内容そのものは技術的には見られるため、個人情報は書かないでください。</p>
+    <p>日本語の翻訳には <a href="https://mymemory.translated.net" target="_blank" rel="noopener">MyMemory</a>（イタリアの翻訳会社 Translated が運営）を使います。日本語の文章はそこに送られます。</p>
+    <p>履歴の画像はこの端末のブラウザにだけ保存されます。</p>
+  </footer>
+</div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const API='https://aihorde.net/api/v2';
+const ANON='0000000000';
+const AGENT='ai-gazo-kobo:2.0:anonymous';
+const PICKS=[
+  ['写真リアル','Juggernaut XL'],
+  ['なんでも','AlbedoBase XL (SDXL)'],
+  ['アニメ','Nova Anime XL'],
+  ['軽くて速い','Deliberate']
+];
+const STYLES=[
+  ['おまかせ',''],
+  ['写真','photorealistic, 35mm photograph, natural lighting, highly detailed'],
+  ['アニメ','anime style illustration, clean line art, vibrant colors'],
+  ['水彩','watercolor painting, soft washes of color, paper texture'],
+  ['油絵','oil painting, visible brush strokes, rich colors'],
+  ['浮世絵','ukiyo-e Japanese woodblock print, flat colors, bold outlines'],
+  ['絵本','children\'s picture book illustration, gentle pastel colors'],
+  ['ドット絵','pixel art, 16-bit retro game style']
+];
+const RATIOS=[['正方形 1:1',[1024,1024],[512,512]],['縦 3:4',[896,1152],[448,576]],['横 4:3',[1152,896],[576,448]],['縦長 9:16',[768,1344],[448,768]],['横長 16:9',[1344,768],[768,448]]];
+const EXAMPLES=[
+  ['縁側の三毛猫','古い日本家屋の縁側でねむる三毛猫、あたたかい夕方の光'],
+  ['雨あがりの路地','雨あがりの夜の細い路地、水たまりに映るちょうちんの明かり'],
+  ['夏空と入道雲','真夏の田舎の風景、深い青空、もくもくの入道雲'],
+  ['宇宙の灯台','宇宙に浮かぶ灯台、色あざやかな星雲、幻想的、細部まで描写']
+];
+const JA=/[぀-ヿ㐀-鿿！-～]/;
+const MM='https://api.mymemory.translated.net/get';
+const DEFNEG='lowres, blurry, bad anatomy, bad hands, extra fingers, deformed, watermark, text, signature';
+const MAXH=60,POLL=4000,LIMIT=600000;
+
+const ls={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const st=Object.assign({style:0,ratio:0,model:PICKS[0][1],lock:false,seed:42,key:'',nsfw:false,neg:DEFNEG,autotr:true,trmail:''},ls.get('aiw2-set',{})||{});
+if(!STYLES[st.style])st.style=0;
+if(!RATIOS[st.ratio])st.ratio=0;
+if(typeof st.model!=='string'||!st.model)st.model=PICKS[0][1];
+const saveSet=()=>ls.set('aiw2-set',st);
+
+const stage=$('#stage'),out=$('#out'),ph=$('#ph'),veil=$('#veil'),go=$('#go'),msg=$('#msg'),acts=$('#acts');
+let busy=false,cur=null,job=null,hist=[],urls=new Map();
+
+/* ---------- IndexedDB（履歴の画像を端末に保存） ---------- */
+const DB={db:null,
+  open(){return new Promise(res=>{try{const r=indexedDB.open('aiw2',1);r.onupgradeneeded=()=>r.result.createObjectStore('img',{keyPath:'id'});r.onsuccess=()=>{DB.db=r.result;res(true)};r.onerror=()=>res(false)}catch(e){res(false)}})},
+  run(mode,fn){return new Promise(res=>{if(!DB.db)return res(null);try{const t=DB.db.transaction('img',mode);const q=fn(t.objectStore('img'));t.oncomplete=()=>res(q&&q.result!==undefined?q.result:true);t.onerror=()=>res(null)}catch(e){res(null)}})},
+  all(){return DB.run('readonly',s=>s.getAll())},
+  put(v){return DB.run('readwrite',s=>s.put(v))},
+  del(id){return DB.run('readwrite',s=>s.delete(id))},
+  clear(){return DB.run('readwrite',s=>s.clear())}
+};
+
+/* ---------- 表示まわり ---------- */
+function say(t,alert){msg.textContent=t||'';msg.hidden=!t;msg.classList.toggle('alert',!!alert)}
+const isNet=e=>!e.status&&(e.name==='TypeError'||/fetch|load failed|network/i.test(String(e.message)));
+const inPreview=()=>location.protocol==='file:'||location.protocol==='blob:'||location.origin==='null'||/claude|anthropic/i.test(location.hostname);
+const NETMSG=()=>inPreview()
+  ?'外部につながりません。Claudeアプリやファイルアプリの中のプレビューでは、安全のため外部との通信が止められています。GitHub Pages などに置いたページを Chrome や Safari で開いてください。'
+  :'通信できませんでした。電波を確認して、もう一度押してください。';
+function shape(w,h){stage.style.aspectRatio=w+' / '+h;stage.style.width='min(100%, calc(68vh * '+(w/h).toFixed(4)+'))'}
+function prof(name){
+  const n=String(name).toLowerCase();
+  if(/flux|schnell/.test(n))return{xl:true,steps:4,cfg:1,sampler:'k_euler'};
+  if(/turbo|lightning|hyper|lcm/.test(n))return{xl:true,steps:8,cfg:1.5,sampler:'k_euler'};
+  const xl=/(^|[^a-z])xl([^a-z]|$)|sdxl|pony|illustrious|noob|qwen|z-image|krea|cascade|moss|anima/.test(n);
+  return{xl,steps:28,cfg:xl?6:7,sampler:'k_euler_a'};
+}
+function dims(){const p=prof(st.model),r=RATIOS[st.ratio];return p.xl?r[1]:r[2]}
+function mark(box,fn){box.querySelectorAll('.chip').forEach(c=>c.setAttribute('aria-pressed',String(fn(c))))}
+function updMode(){
+  const b=$('#mode');b.textContent=st.nsfw?'成人向けON':'全年齢';b.classList.toggle('adult',st.nsfw);
+  $('#adultbox').classList.toggle('on',st.nsfw);
+  $('#gonote').textContent=(st.key?'APIキーで優先して生成します。':'登録なしは順番待ちが最後尾です。')+(st.nsfw?'成人向けONのため担当ワーカーが少なく、数分かかることがあります。':'数十秒〜数分かかることがあります。');
+}
+function updGo(){go.disabled=busy;go.textContent=busy?'生成中…':'画像をつくる'}
+function idle(){if(!cur){shape(...dims())}}
+
+function headers(){return{'Content-Type':'application/json','apikey':st.key||ANON,'Client-Agent':AGENT}}
+async function api(path,opt){
+  const r=await fetch(API+path,Object.assign({headers:headers()},opt||{}));
+  let j=null;try{j=await r.json()}catch(e){}
+  if(!r.ok){const e=new Error((j&&j.message)||('HTTP '+r.status));e.status=r.status;throw e}
+  return j;
+}
+function b64blob(b64){const bin=atob(b64);const u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return new Blob([u],{type:'image/webp'})}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function veilText(a,b){$('#vstate').textContent=a;$('#vsub').textContent=b||''}
+
+let mainURL='';
+function display(it,blob,src){
+  if(mainURL){URL.revokeObjectURL(mainURL);mainURL=''}
+  const u=src||(mainURL=URL.createObjectURL(blob));
+  out.classList.remove('on');out.src=u;out.alt=it.text;void out.offsetWidth;out.classList.add('on');
+  shape(it.w,it.h);ph.hidden=true;cur=it;cur.blob=blob||null;acts.hidden=false;
+  $('#cap').textContent=it.text+'（'+it.model+(it.nsfw?'・成人向けON':'')+'）';
+}
+
+async function run(base){
+  if(busy)return;
+  busy=true;updGo();say('');
+  const it=Object.assign({},base,{id:Date.now()});
+  shape(it.w,it.h);
+  veil.hidden=false;stage.classList.add('busy');veilText('送信中…','');
+  const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  stage.scrollIntoView({behavior:calm?'auto':'smooth',block:'center'});
+  const p=prof(it.model);
+  const body={
+    prompt:it.neg?it.full+' ### '+it.neg:it.full,
+    params:{sampler_name:p.sampler,cfg_scale:p.cfg,steps:p.steps,width:it.w,height:it.h,n:1,seed:String(it.seed)},
+    nsfw:!!it.nsfw,censor_nsfw:!it.nsfw,models:[it.model],r2:false,shared:false,trusted_workers:false,slow_workers:true
+  };
+  let err='',alertErr=false;
+  try{
+    const r=await api('/generate/async',{method:'POST',body:JSON.stringify(body)});
+    if(!r||!r.id)throw new Error('受付番号が返ってきませんでした');
+    job={id:r.id,cancel:false};
+    const t0=Date.now();
+    while(true){
+      await sleep(POLL);
+      if(job.cancel)throw new Error('cancel');
+      if(Date.now()-t0>LIMIT)throw new Error('10分たっても完成しませんでした。混み合っています。');
+      const c=await api('/generate/check/'+job.id);
+      if(c.faulted)throw new Error('生成中にエラーが起きました。もう一度お試しください。');
+      if(c.is_possible===false)throw new Error('この条件で生成できるワーカーが今いません。モデルを変えるか、少し時間をおいてください。');
+      const sec=Math.floor((Date.now()-t0)/1000);
+      if(c.done)break;
+      if(c.processing>0)veilText('生成中…',sec+'秒経過');
+      else veilText(c.queue_position>0?`順番待ち ${c.queue_position}番目`:'順番待ち…',(c.wait_time>0?`目安 あと約${c.wait_time}秒・`:'')+sec+'秒経過');
+    }
+    const s=await api('/generate/status/'+job.id);
+    const g=s&&s.generations&&s.generations[0];
+    if(!g||!g.img)throw new Error('画像を受け取れませんでした。');
+    it.seed=Number(g.seed)||it.seed;it.worker=g.worker_name||'';
+    let blob=null,src=null;
+    if(/^https?:/.test(g.img)){try{const rr=await fetch(g.img);if(rr.ok)blob=await rr.blob()}catch(e){} if(!blob)src=g.img}
+    else blob=b64blob(g.img);
+    display(it,blob,src);
+    if(g.censored||g.state==='censored')say('ワーカー側のフィルターで黒塗りになりました。全年齢モードのまま成人向けに近い内容を頼んだ場合などに起きます。');
+    else if(g.state==='csam')say('この内容は生成できないものとして扱われました。');
+    if(blob){await DB.put(Object.assign({},it,{blob}));await loadHist()}
+  }catch(e){
+    if(e.message!=='cancel'){
+      if(e.status===429)err='リクエストが多すぎます。少し待ってからもう一度押してください。';
+      else if(e.status===401)err='APIキーが正しくないようです。こまかい設定を確認してください。';
+      else if(e.status===503)err='AI Horde がメンテナンス中です。時間をおいてお試しください。';
+      else if(isNet(e))err=NETMSG();
+      else err=e.message;
+      if(e.status&&e.status!==429&&e.status!==401&&e.status!==503)err='生成できませんでした：'+e.message;
+    }else err='キャンセルしました。';
+    alertErr=e.message!=='cancel';
+    if(job&&job.id){api('/generate/status/'+job.id,{method:'DELETE'}).catch(()=>{})}
+    if(cur)shape(cur.w,cur.h);else{ph.hidden=false;idle()}
+  }
+  job=null;busy=false;veil.hidden=true;stage.classList.remove('busy');updGo();
+  if(err)say(err,alertErr);
+}
+
+/* ---------- 日本語→英語の翻訳（MyMemory） ---------- */
+const trCache=new Map(Object.entries(ls.get('aiw2-tr',{})||{}));
+function saveTr(){const e=[...trCache.entries()].slice(-80);ls.set('aiw2-tr',Object.fromEntries(e))}
+function unent(t){const ta=document.createElement('textarea');ta.innerHTML=t;return ta.value}
+function pieces(t,max){
+  const enc=new TextEncoder(),bytes=x=>enc.encode(x).length;
+  const parts=t.match(/[^。！？!?\n、，,]+[。！？!?\n、，,]*|[。！？!?\n、，,]+/g)||[t];
+  const outp=[];let cur='';
+  for(const p of parts){
+    if(cur&&bytes(cur+p)>max){outp.push(cur);cur=''}
+    if(bytes(p)>max){let s2='';for(const ch of p){if(bytes(s2+ch)>max){outp.push(s2);s2=''}s2+=ch}cur=s2}
+    else cur+=p;
+  }
+  if(cur.trim())outp.push(cur);
+  return outp.map(x=>x.trim()).filter(Boolean);
+}
+async function tr1(q){
+  let u=MM+'?q='+encodeURIComponent(q)+'&langpair='+encodeURIComponent('ja|en');
+  if(st.trmail)u+='&de='+encodeURIComponent(st.trmail);
+  const r=await fetch(u);let j=null;try{j=await r.json()}catch(e){}
+  const code=Number(j&&j.responseStatus);
+  const txt=j&&j.responseData&&j.responseData.translatedText;
+  if(r.status===429||code===429||/YOU USED ALL AVAILABLE FREE TRANSLATIONS/i.test(txt||'')){const e=new Error('今日の無料翻訳の上限に達しました。英語で書くか、こまかい設定でメールアドレスを入れてください。');e.tr=1;throw e}
+  if(!r.ok||code!==200||typeof txt!=='string'||!txt.trim()||/^(MYMEMORY WARNING|QUERY LENGTH LIMIT|INVALID)/i.test(txt)){const e=new Error('翻訳できませんでした'+((j&&j.responseDetails)?'（'+j.responseDetails+'）':'')+'。英語で書いてみてください。');e.tr=1;throw e}
+  return unent(txt).trim();
+}
+async function toEn(t){
+  t=String(t||'').trim();
+  if(!t||!JA.test(t))return t;
+  if(trCache.has(t))return trCache.get(t);
+  const outp=[];
+  for(const c of pieces(t,450))outp.push(JA.test(c)?await tr1(c):c);
+  const en=outp.join(' ').replace(/\s+([,.!?])/g,'$1').replace(/\s+/g,' ').trim();
+  trCache.set(t,en);saveTr();
+  return en;
+}
+function showEn(t){$('#entext').textContent=t;$('#enbox').hidden=!t}
+
+function newSeed(){return Math.floor(Math.random()*999999999)}
+let translating=false;
+async function translateForm(){
+  const text=$('#prompt').value.trim(),neg=$('#neg').value.trim();
+  const en=await toEn(text),enNeg=await toEn(neg);
+  showEn(JA.test(text)||JA.test(neg)?en+(JA.test(neg)&&enNeg?'\n（入れたくないもの）'+enNeg:''):'');
+  return [en,enNeg];
+}
+async function generate(){
+  if(busy||translating)return;
+  const text=$('#prompt').value.trim();
+  if(!text){say('まず「どんな画像？」に、つくりたい絵の内容を書いてください。');$('#prompt').focus();return}
+  st.neg=$('#neg').value.trim();
+  let en=text,enNeg=st.neg;
+  if(st.autotr!==false&&(JA.test(text)||JA.test(st.neg))){
+    translating=true;go.disabled=true;go.textContent='英訳中…';say('');
+    try{[en,enNeg]=await translateForm()}
+    catch(e){translating=false;updGo();say(e.tr?e.message:isNet(e)?NETMSG():'翻訳できませんでした。英語で書いてみてください。',true);return}
+    translating=false;updGo();
+  }else if(JA.test(text)){say('自動英訳がオフなので、日本語のまま送ります（ほぼ伝わりません）。')}
+  const seed=st.lock?Math.max(0,parseInt($('#seed').value,10)||0):newSeed();
+  $('#seed').value=seed;st.seed=seed;saveSet();
+  const [w,h]=dims(),sty=STYLES[st.style][1];
+  run({text,en,neg:enNeg,negJa:st.neg,style:st.style,ratio:st.ratio,model:st.model,w,h,seed,nsfw:!!st.nsfw,full:sty?`${en}, ${sty}`:en});
+}
+function setForm(it){
+  $('#prompt').value=it.text;$('#neg').value=(it.negJa!=null?it.negJa:it.neg)||'';
+  showEn(it.en&&it.en!==it.text?it.en:'');
+  if(STYLES[it.style])st.style=it.style;
+  if(RATIOS[it.ratio])st.ratio=it.ratio;
+  if(it.model)st.model=it.model;
+  $('#seed').value=it.seed;st.seed=it.seed;st.neg=$('#neg').value;
+  saveSet();refreshChips();
+}
+
+/* ---------- 履歴 ---------- */
+async function loadHist(){
+  const all=(await DB.all())||[];
+  all.sort((a,b)=>b.id-a.id);
+  for(const old of all.slice(MAXH))await DB.del(old.id);
+  hist=all.slice(0,MAXH);
+  renderHist();
+}
+function renderHist(){
+  const g=$('#grid');
+  for(const u of urls.values())URL.revokeObjectURL(u);urls.clear();
+  $('#clear').hidden=!hist.length;
+  if(!hist.length){g.innerHTML='<p class="empty">まだありません。つくった画像はここに並びます。</p>';return}
+  g.innerHTML=hist.map(h=>{let u='';if(h.blob instanceof Blob){u=URL.createObjectURL(h.blob);urls.set(h.id,u)}return`<button type="button" class="th" data-id="${esc(h.id)}" aria-label="${esc(h.text)}">${u?`<img alt="" src="${esc(u)}">`:''}</button>`}).join('');
+}
+
+/* ---------- 部品の組み立て ---------- */
+function refreshChips(){
+  mark($('#styles'),c=>Number(c.dataset.i)===st.style);
+  mark($('#sizes'),c=>Number(c.dataset.i)===st.ratio);
+  mark($('#models'),c=>c.dataset.m===st.model);
+  const sel=$('#allmodels');
+  if([...sel.options].some(o=>o.value===st.model)&&!PICKS.some(p=>p[1]===st.model))sel.value=st.model;else sel.value='';
+  $('#nsfw').checked=!!st.nsfw;updMode();
+}
+$('#styles').innerHTML=STYLES.map((x,i)=>`<button type="button" class="chip" data-i="${i}">${esc(x[0])}</button>`).join('');
+$('#sizes').innerHTML=RATIOS.map((x,i)=>`<button type="button" class="chip" data-i="${i}">${esc(x[0])}</button>`).join('');
+$('#models').innerHTML=PICKS.map(x=>`<button type="button" class="chip" data-m="${esc(x[1])}">${esc(x[0])}<small></small></button>`).join('');
+$('#ex').innerHTML='<span class="hint" style="margin:0;align-self:center">例：</span>'+EXAMPLES.map((x,i)=>`<button type="button" class="chip" data-i="${i}">${esc(x[0])}</button>`).join('');
+
+$('#styles').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;st.style=Number(b.dataset.i);saveSet();refreshChips()});
+$('#sizes').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;st.ratio=Number(b.dataset.i);saveSet();refreshChips();idle()});
+$('#models').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;st.model=b.dataset.m;saveSet();refreshChips();idle()});
+$('#allmodels').addEventListener('change',e=>{if(!e.target.value)return;st.model=e.target.value;saveSet();refreshChips();idle()});
+$('#ex').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;const p=$('#prompt');p.value=EXAMPLES[Number(b.dataset.i)][1];p.focus()});
+$('#nsfw').addEventListener('change',e=>{st.nsfw=e.target.checked;saveSet();updMode()});
+$('#autotr').checked=st.autotr!==false;
+$('#autotr').addEventListener('change',e=>{st.autotr=e.target.checked;saveSet()});
+$('#trmail').value=st.trmail||'';
+$('#trmail').addEventListener('change',e=>{st.trmail=e.target.value.trim();saveSet()});
+$('#prompt').addEventListener('input',()=>{if(!$('#enbox').hidden)showEn('')});
+$('#trbtn').addEventListener('click',async e=>{
+  const b=e.currentTarget;if(translating||busy)return;
+  const text=$('#prompt').value.trim(),neg=$('#neg').value.trim();
+  if(!JA.test(text)&&!JA.test(neg)){showEn('');say(text?'日本語が入っていないので、そのまま送ります。':'まず内容を書いてください。');return}
+  translating=true;b.disabled=true;const o=b.textContent;b.textContent='英訳中…';say('');
+  try{await translateForm()}catch(err){say(err.tr?err.message:isNet(err)?NETMSG():'翻訳できませんでした。',true)}
+  translating=false;b.disabled=false;b.textContent=o;
+});
+
+go.addEventListener('click',generate);
+$('#prompt').addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)){e.preventDefault();generate()}});
+$('#cancel').addEventListener('click',()=>{if(job){job.cancel=true;veilText('キャンセル中…','')}});
+$('#again').addEventListener('click',()=>{if(cur&&!busy)run(Object.assign({},cur,{seed:newSeed(),blob:undefined}))});
+$('#copy').addEventListener('click',async e=>{
+  if(!cur)return;const b=e.currentTarget,t=cur.full+(cur.neg?'\nNegative: '+cur.neg:'');
+  try{await navigator.clipboard.writeText(t);const o=b.textContent;b.textContent='コピーしました';setTimeout(()=>{b.textContent=o},1600)}
+  catch(err){say('自動でコピーできませんでした。入力欄から長押しでコピーしてください。');setForm(cur)}
+});
+async function toJpeg(blob){
+  try{
+    const bmp=await createImageBitmap(blob);const c=document.createElement('canvas');c.width=bmp.width;c.height=bmp.height;
+    c.getContext('2d').drawImage(bmp,0,0);
+    return await new Promise(r=>c.toBlob(b=>r(b||blob),'image/jpeg',.95));
+  }catch(e){return blob}
+}
+$('#share').addEventListener('click',async()=>{
+  if(!cur)return;
+  if(!cur.blob){if(out.src)window.open(out.src,'_blank','noopener');say('新しいタブで開きました。画像を長押しすると保存できます。');return}
+  const jb=await toJpeg(cur.blob),ext=jb.type==='image/jpeg'?'jpg':'webp',name=`ai-image-${cur.seed}.${ext}`;
+  try{
+    const f=new File([jb],name,{type:jb.type});
+    if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});return}
+  }catch(err){if(err&&err.name==='AbortError')return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(jb);a.download=name;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+  say('保存できないときは、上の画像を長押しして「写真に保存」を選んでください。');
+});
+$('#grid').addEventListener('click',e=>{
+  const b=e.target.closest('.th');if(!b||busy)return;
+  const it=hist.find(h=>String(h.id)===b.dataset.id);if(!it||!(it.blob instanceof Blob))return;
+  setForm(it);say('');display(it,it.blob);
+  stage.scrollIntoView({behavior:'smooth',block:'center'});
+});
+let armed=0;
+$('#clear').addEventListener('click',async e=>{
+  const b=e.currentTarget;
+  if(Date.now()-armed>4000){armed=Date.now();b.textContent='もう一度押すと消えます';setTimeout(()=>{b.textContent='履歴を消す'},4000);return}
+  await DB.clear();hist=[];renderHist();b.textContent='履歴を消す';armed=0;
+});
+
+const seedEl=$('#seed'),lockEl=$('#lock'),keyEl=$('#key');
+seedEl.value=st.seed;lockEl.checked=!!st.lock;keyEl.value=st.key||'';$('#neg').value=st.neg||'';
+seedEl.addEventListener('change',()=>{st.seed=Math.max(0,parseInt(seedEl.value,10)||0);seedEl.value=st.seed;saveSet()});
+lockEl.addEventListener('change',()=>{st.lock=lockEl.checked;saveSet()});
+$('#neg').addEventListener('change',()=>{st.neg=$('#neg').value.trim();saveSet()});
+keyEl.addEventListener('change',()=>{st.key=keyEl.value.trim();saveSet();updMode()});
+addEventListener('pagehide',()=>{if(job&&job.id){try{fetch(API+'/generate/status/'+job.id,{method:'DELETE',headers:headers(),keepalive:true})}catch(e){}}});
+
+/* ---------- 動いているモデル一覧 ---------- */
+async function loadModels(){
+  const sel=$('#allmodels');
+  try{
+    const list=await api('/status/models?type=image');
+    const ms=(Array.isArray(list)?list:[]).filter(m=>m&&typeof m.name==='string'&&Number(m.count)>0).sort((a,b)=>b.count-a.count);
+    const cnt=new Map(ms.map(m=>[m.name,Number(m.count)]));
+    $('#models').querySelectorAll('.chip').forEach(c=>{c.querySelector('small').textContent=cnt.has(c.dataset.m)?`${cnt.get(c.dataset.m)}台`:'停止中'});
+    sel.innerHTML='<option value="">ほかのモデルを選ぶ（'+ms.length+'種類）</option>'+ms.map(m=>`<option value="${esc(m.name)}">${esc(m.name)}（${Number(m.count)}台）</option>`).join('');
+    if(!cnt.has(st.model)&&!PICKS.some(p=>p[1]===st.model)){st.model=PICKS[0][1];saveSet()}
+    if(cnt.size&&!cnt.has(st.model))say(`「${st.model}」は今動いていません。別のモデルを選ぶと早く出ます。`);
+  }catch(e){
+    sel.innerHTML='<option value="">モデル一覧を読み込めませんでした</option>';
+    if(isNet(e))say(NETMSG(),true);
+  }
+  refreshChips();
+}
+
+refreshChips();updGo();idle();
+DB.open().then(async ok=>{
+  await loadHist();
+  if(hist[0]&&hist[0].blob instanceof Blob){const h=hist[0];display(h,h.blob);setForm(h)}
+});
+loadModels();
+}
+</script>
+</body>
+</html>
