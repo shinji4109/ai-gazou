@@ -1,0 +1,979 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI画像工房（スマホ内で生成）</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/*
+VOICE: 気さくで手早い道具。説明は短く。
+IDEA: リソグラフ印刷の刷り場（AI Horde 版と同じ版元）。こちらは「自分の手刷り」の版。
+PICTURE: 生成結果を「刷り上がった一枚」として大きく見せるキャンバス。
+COLOUR and TYPE: 白地＋蛍光ピンク＋リソブルー / Dela Gothic One + Zen Kaku Gothic New
+LAYOUT: 1カラム。タイトル → 接続カード → キャンバス → 入力 → 履歴。
+*/
+:root{
+  --bg:#ffffff;--ink:#16161a;--mute:#5e5e66;--line:#dedbd6;--card:#f5f4f1;--veil:rgba(255,255,255,.86);
+  --pink:#ff48b0;--blue:#0078bf;--blueInk:#005a91;--hot:#c4107a;--ok:#13804a;--warn:#b26b00;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#121214;--ink:#f1f0ee;--mute:#a9a8b0;--line:#34343a;--card:#1d1d21;--veil:rgba(18,18,20,.86);--blueInk:#5cb6ee;--hot:#ff7cc6;--ok:#4cd08a;--warn:#f0b35a}
+}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Zen Kaku Gothic New",system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;overflow-x:clip}
+.wrap{max-width:760px;margin:0 auto;padding:22px max(4vw,16px) 48px}
+header{display:flex;align-items:flex-end;justify-content:space-between;gap:10px 16px;flex-wrap:wrap;margin-bottom:18px}
+h1{font-family:"Dela Gothic One",sans-serif;font-weight:400;font-size:clamp(30px,7vw,44px);line-height:1.05;margin:0;text-shadow:3px 3px 0 var(--pink)}
+.lead{margin:6px 0 0;color:var(--mute);font-size:14px}
+.lead a{white-space:nowrap}
+.badge{font-size:13px;font-weight:700;color:var(--blueInk);border:1.5px solid currentColor;border-radius:999px;padding:3px 12px;white-space:nowrap}
+.badge.adult{color:var(--hot)}
+
+.conn{border:1.5px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:18px}
+.conn.ok{border-color:var(--ok)}
+.conn.bad{border-color:var(--hot)}
+.ch{display:flex;align-items:flex-start;gap:10px}
+.dot{flex:none;width:12px;height:12px;border-radius:50%;margin-top:7px;background:var(--mute)}
+.conn.ok .dot{background:var(--ok)}
+.conn.bad .dot{background:var(--hot)}
+.conn.wait .dot{background:var(--warn);animation:blink 1s ease-in-out infinite}
+@keyframes blink{50%{opacity:.25}}
+.ct{font-weight:700}
+.cs{font-size:13px;color:var(--mute);margin-top:2px;overflow-wrap:anywhere}
+.cb{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.cb:empty{display:none}
+.mlab{font-size:13px;font-weight:700;margin:14px 0 6px}
+.mlab[hidden]{display:none}
+
+.stage{position:relative;margin:0 auto;border-radius:10px;overflow:hidden;background:var(--card);aspect-ratio:1/1;max-height:72vh;width:100%;box-shadow:6px 6px 0 var(--pink)}
+.ph{position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:24px;color:var(--mute);font-size:15px;
+  background:radial-gradient(circle,rgba(255,72,176,.5) 1.4px,transparent 1.9px) 0 0/14px 14px,radial-gradient(circle,rgba(0,120,191,.42) 1.4px,transparent 1.9px) 7px 7px/14px 14px,var(--card)}
+.ph b{display:block;font-family:"Dela Gothic One",sans-serif;font-weight:400;font-size:22px;color:var(--ink);margin-bottom:4px}
+.ph span{background:var(--card);padding:2px 8px;border-radius:6px}
+.ph[hidden]{display:none}
+.reel{position:absolute;inset:0;display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain;outline:none}
+.reel::-webkit-scrollbar{display:none}
+.slide{flex:0 0 100%;min-width:0;height:100%;scroll-snap-align:center;scroll-snap-stop:always;position:relative}
+.slide img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block;-webkit-user-drag:none;user-select:none}
+.nav{position:absolute;top:50%;transform:translateY(-50%);width:44px;height:44px;border-radius:50%;border:0;background:rgba(0,0,0,.45);color:#fff;font-size:28px;line-height:1;cursor:pointer;display:grid;place-items:center;padding:0 0 4px}
+.nav.prev{left:8px}.nav.next{right:8px}
+.nav[hidden]{display:none}
+.count{position:absolute;right:10px;bottom:10px;background:rgba(0,0,0,.55);color:#fff;font-size:12px;padding:2px 9px;border-radius:99px;pointer-events:none}
+.count:empty{display:none}
+.cap{margin:14px 0 0;font-size:14px;color:var(--mute);overflow-wrap:anywhere}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.acts[hidden]{display:none}
+.btn{appearance:none;font:inherit;font-size:15px;font-weight:700;min-height:44px;padding:0 16px;border-radius:999px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;white-space:nowrap}
+.btn:hover{border-color:var(--ink)}
+.btn.pri{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn.sm{min-height:40px;padding:0 14px;font-size:14px}
+.btn.danger{color:var(--hot);border-color:var(--hot)}
+.btn[hidden]{display:none}
+.btn:disabled{opacity:.45;cursor:default}
+.msg{margin:14px 0 0;padding:10px 14px;border-radius:10px;background:var(--card);font-size:14px;overflow-wrap:anywhere}
+.msg[hidden]{display:none}
+.msg.alert{background:#fde7f3;color:#5a0636}
+@media (prefers-color-scheme:dark){.msg.alert{background:#3a1029;color:#ffd6ec}}
+.en{margin-top:10px;padding:10px 14px;border-radius:10px;border:1.5px dashed var(--line);font-size:14px}
+.en[hidden]{display:none}
+.en b{display:block;font-size:12px;color:var(--mute);font-weight:700;margin-bottom:2px}
+.en p{margin:0;overflow-wrap:anywhere;white-space:pre-line}
+.trow{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-top:10px}
+.field{margin-top:26px}
+.lab{display:block;font-weight:700;margin-bottom:8px}
+.hint{font-size:13px;color:var(--mute);margin:8px 0 0}
+textarea,select,input[type=number],input[type=text],input[type=email]{font:inherit;font-size:16px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink)}
+textarea{width:100%;line-height:1.5;padding:12px 14px;resize:vertical}
+#prompt{min-height:100px}
+#neg{min-height:64px;font-size:15px}
+select{width:100%;min-height:44px;padding:0 10px}
+input[type=number],input[type=text],input[type=email]{min-height:44px;padding:0 12px}
+input[type=number]{width:8em}
+input[type=text],input[type=email]{width:100%}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{appearance:none;font:inherit;font-size:14px;min-height:44px;padding:0 15px;border-radius:999px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700}
+.chip:disabled{opacity:.45;cursor:default}
+.chip small{font-weight:400;opacity:.75;margin-left:4px}
+.chip[hidden]{display:none}
+.ex{margin-top:10px}
+.ex .chip{font-size:13px;border-style:dashed;color:var(--mute)}
+.adultbox{margin-top:26px;display:flex;align-items:flex-start;gap:12px;padding:14px 16px;border-radius:12px;border:1.5px solid var(--line);cursor:pointer}
+.adultbox input{width:22px;height:22px;margin:2px 0 0;accent-color:var(--hot);flex:none}
+.adultbox b{display:block}
+.adultbox span{font-size:13px;color:var(--mute)}
+.adultbox.on{border-color:var(--hot)}
+.go{display:block;width:100%;margin-top:24px;min-height:60px;border:0;border-radius:14px;background:var(--blue);color:#fff;font-family:"Dela Gothic One",sans-serif;font-size:20px;cursor:pointer;box-shadow:4px 4px 0 var(--pink)}
+.go:active{transform:translate(2px,2px);box-shadow:2px 2px 0 var(--pink)}
+.go:disabled{background:var(--mute);box-shadow:none;cursor:default;transform:none}
+.note{font-size:13px;color:var(--mute);margin:10px 0 0;text-align:center}
+details{margin-top:24px;border:1.5px solid var(--line);border-radius:12px;padding:0 16px}
+summary{min-height:50px;display:flex;align-items:center;font-weight:700;cursor:pointer}
+.set{padding-bottom:14px}
+.row{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;margin:8px 0}
+.chk{display:inline-flex;align-items:center;gap:8px;min-height:44px;cursor:pointer}
+.chk input{width:20px;height:20px;accent-color:var(--blue)}
+.guide ol{margin:0;padding-left:1.3em}
+.guide li{margin:0 0 14px}
+.guide li b{display:block}
+.guide p{margin:4px 0 0;font-size:14px}
+.guide .sub{font-size:13px;color:var(--mute)}
+.guide code{font-size:13px;background:var(--card);padding:1px 6px;border-radius:5px}
+a{color:var(--blueInk)}
+.hh{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:44px}
+h2{font-family:"Dela Gothic One",sans-serif;font-weight:400;font-size:22px;line-height:1.2;margin:0}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin-top:14px}
+.grid.selecting .th::after{content:"";position:absolute;top:6px;right:6px;width:24px;height:24px;border-radius:50%;border:2px solid #fff;background:rgba(0,0,0,.35);display:grid;place-items:center;color:#fff;font-size:14px;font-weight:700;box-shadow:0 0 0 1px rgba(0,0,0,.25)}
+.grid.selecting .th[aria-pressed=true]::after{content:"✓";background:var(--hot)}
+.grid.selecting .th[aria-pressed=true] img{opacity:.55}
+.th{position:relative;aspect-ratio:1;border-radius:8px;overflow:hidden;background:var(--card);border:0;padding:0;cursor:pointer}
+.th img{width:100%;height:100%;object-fit:cover;display:block}
+.empty{color:var(--mute);font-size:14px;grid-column:1/-1;margin:0}
+.hbtns{display:flex;flex-wrap:wrap;gap:8px}
+.selbar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 12px;margin-top:12px;padding:10px 12px;border-radius:12px;background:var(--card)}
+.selbar[hidden]{display:none}
+.selbar span{font-size:14px;font-weight:700}
+footer{margin-top:44px;padding-top:16px;border-top:1.5px solid var(--line);font-size:13px;color:var(--mute)}
+footer p{margin:0 0 8px}
+.btn:focus-visible,.chip:focus-visible,.go:focus-visible,.th:focus-visible,summary:focus-visible,textarea:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+
+.job{border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;margin-top:14px}
+.job[hidden]{display:none}
+.job.err{border-color:var(--hot)}
+.jh{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.jst{font-weight:700;font-size:15px}
+.jsub{font-size:13px;color:var(--mute);overflow-wrap:anywhere}
+.track{height:10px;border-radius:99px;margin-top:10px;background:var(--card);overflow:hidden}
+.fill{height:100%;width:0;border-radius:99px;background:repeating-linear-gradient(-45deg,var(--pink) 0 10px,var(--blue) 10px 20px);background-size:28.28px 28.28px;animation:slide 1s linear infinite;transition:width .3s}
+.track.load .fill{width:100%!important;opacity:.55}
+@keyframes slide{to{background-position:28.28px 0}}
+.job.done .track,.job.err .track{display:none}
+.jrow{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.jrow:empty{display:none}
+.jrow button,.jrow .pv{width:84px;height:84px;border:0;padding:0;border-radius:8px;overflow:hidden;background:var(--card);cursor:pointer;position:relative}
+.jrow img{width:100%;height:100%;object-fit:cover;display:block}
+.jrow .pv{cursor:default;outline:2px dashed var(--line);outline-offset:-2px}
+@media (prefers-reduced-motion:reduce){.fill,.conn.wait .dot{animation:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>AI画像工房</h1>
+      <p class="lead">スマホの中だけで生成（Local Dream 連携）・<a href="./">AI Horde 版へ</a></p>
+    </div>
+    <span class="badge" id="mode">全年齢</span>
+  </header>
+
+  <section class="conn wait" id="conn" aria-live="polite">
+    <div class="ch">
+      <span class="dot" aria-hidden="true"></span>
+      <div><div class="ct" id="ctitle">確認しています…</div><div class="cs" id="csub"></div></div>
+    </div>
+    <p class="mlab" id="mlab" hidden>使うモデル（タップで切り替え）</p>
+    <div class="chips" id="mchips"></div>
+    <div class="cb" id="cbtns"></div>
+  </section>
+
+  <div class="stage" id="stage">
+    <div class="ph" id="ph"><div><b>ここに刷り上がります</b><span>下に内容を書いて「画像をつくる」</span></div></div>
+    <div class="reel" id="reel" tabindex="0" aria-label="これまでの画像（左右にスワイプで切り替え）"></div>
+    <button type="button" class="nav prev" id="prev" aria-label="新しい画像へ" hidden>‹</button>
+    <button type="button" class="nav next" id="next" aria-label="前につくった画像へ" hidden>›</button>
+    <span class="count" id="count"></span>
+  </div>
+  <p class="cap" id="cap"></p>
+  <div class="acts" id="acts" hidden>
+    <button type="button" class="btn" id="share">保存・共有</button>
+    <button type="button" class="btn" id="again">別バージョン</button>
+    <button type="button" class="btn" id="copy">プロンプトをコピー</button>
+  </div>
+  <p class="msg" id="msg" role="status" hidden></p>
+
+  <div class="field">
+    <label class="lab" for="prompt">どんな画像？（日本語でOK）</label>
+    <textarea id="prompt" placeholder="例：夕暮れの縁側でねむる三毛猫、あたたかい光"></textarea>
+    <div class="chips ex" id="ex"></div>
+    <div class="trow">
+      <label class="chk"><input type="checkbox" id="autotr">日本語を自動で英訳する</label>
+      <button type="button" class="btn" id="trbtn">英訳を確認</button>
+    </div>
+    <div class="en" id="enbox" hidden><b>モデルに渡す英語</b><p id="entext"></p></div>
+    <p class="hint">モデルは英語しか理解しないため、日本語は生成の前に英語へ翻訳します。英語で書いた場合はそのまま使い、翻訳サービスにも送りません。</p>
+  </div>
+
+  <div class="field">
+    <label class="lab" for="neg">入れたくないもの（日本語でもOK・任意）</label>
+    <textarea id="neg" placeholder="例：メガネ、帽子、文字"></textarea>
+  </div>
+
+  <div class="field">
+    <span class="lab">絵の種類</span>
+    <div class="chips" id="kinds"></div>
+    <p class="hint" id="kindnote">使うモデルに合わせると、仕上がりが安定します（品質の指定を自動で入れます）。</p>
+  </div>
+
+  <div class="field">
+    <span class="lab">スタイル</span>
+    <div class="chips" id="styles"></div>
+  </div>
+
+  <div class="field">
+    <span class="lab">大きさ（正方形）</span>
+    <div class="chips" id="sizes"></div>
+    <p class="hint" id="sizenote">大きいほどきれいですが、時間がかかります。このモデル（SD1.5）は 512 が本来の大きさです。</p>
+  </div>
+
+  <div class="field">
+    <span class="lab">1回でつくる枚数</span>
+    <div class="chips" id="counts"></div>
+  </div>
+
+  <label class="adultbox" id="adultbox">
+    <input type="checkbox" id="adult">
+    <div><b>成人向けモード</b><span>18歳以上の方向け。オフのときは、成人向けの絵にならないよう自動で指定を加えます。オンのときは、未成年に見える絵にならないよう「成人」の指定を加え、子どもや未成年を思わせる言葉が入っていると生成しません。</span></div>
+  </label>
+
+  <button type="button" class="go" id="go">画像をつくる</button>
+  <p class="note" id="gonote"></p>
+
+  <div class="job" id="job" hidden aria-live="polite">
+    <div class="jh"><div><div class="jst" id="jst"></div><div class="jsub" id="jsub"></div></div><button type="button" class="btn sm" id="jbtn">やめる</button></div>
+    <div class="track" id="track"><div class="fill" id="fill"></div></div>
+    <div class="jrow" id="jrow"></div>
+  </div>
+
+  <details>
+    <summary>こまかい設定</summary>
+    <div class="set">
+      <div class="row">
+        <label for="steps">ステップ数</label>
+        <input type="number" id="steps" min="4" max="50" step="1" inputmode="numeric">
+      </div>
+      <p class="hint">描き込みの回数です。20前後がおすすめ。減らすと速く、増やすと細かくなります。</p>
+      <div class="row">
+        <label for="cfg">指示の強さ（CFG）</label>
+        <input type="number" id="cfg" min="1" max="15" step="0.5" inputmode="decimal">
+      </div>
+      <p class="hint">7前後がおすすめ。上げると書いた内容に忠実に、上げすぎると色が濃く崩れます。</p>
+      <div class="field" style="margin-top:14px">
+        <label class="lab" for="sched">描き方（サンプラー）</label>
+        <select id="sched"></select>
+      </div>
+      <div class="row" style="margin-top:14px">
+        <label for="seed">シード</label>
+        <input type="number" id="seed" min="0" step="1" inputmode="numeric">
+        <label class="chk"><input type="checkbox" id="lock">固定する</label>
+      </div>
+      <p class="hint">同じ内容・同じシード・同じモデル・同じ大きさなら、同じ絵になります。</p>
+      <label class="chk"><input type="checkbox" id="gpu">GPUで計算する（試験的）</label>
+      <p class="hint">速くなることがあります。大きさごとに初回だけ準備で遅くなります。エラーや真っ黒な画像が出たらオフに戻してください。</p>
+      <label class="chk"><input type="checkbox" id="pv">途中経過の絵を見る</label>
+      <p class="hint">生成中に絵ができていく様子を表示します。そのぶん少し遅くなります。</p>
+      <div class="field" style="margin-top:14px">
+        <label class="lab" for="trmail">翻訳の回数を増やす（メールアドレス・任意）</label>
+        <input type="email" id="trmail" placeholder="空欄なら1日あたり約5,000文字まで" autocomplete="email">
+        <p class="hint">翻訳は MyMemory という無料サービスを使います。メールアドレスを入れると、1日の上限が約5,000文字から約50,000文字に増えます（登録や確認メールは不要）。</p>
+      </div>
+      <div class="field" style="margin-top:14px">
+        <label class="lab" for="host">接続先（ふつうは 127.0.0.1 のまま）</label>
+        <input type="text" id="host" inputmode="url" autocomplete="off" spellcheck="false">
+        <p class="hint">127.0.0.1 は「このスマホ自身」という意味です。別のスマホやパソコンから、ホストモード中の Pixel を使うときだけ、Pixel の画面に出ているアドレスを入れます。</p>
+      </div>
+    </div>
+  </details>
+
+  <details class="guide" id="guide">
+    <summary>はじめての準備（Local Dream の入れ方）</summary>
+    <div class="set">
+      <ol>
+        <li><b>Local Dream を入れる（無料）</b>
+          <p>Chrome で <a href="https://github.com/xororz/local-dream/releases" target="_blank" rel="noopener">github.com/xororz/local-dream/releases</a> を開きます。いちばん上の最新版の「Assets」を開き、名前に <code>_with_filter</code> が付いていない方の <code>.apk</code> をタップしてダウンロード → 開いてインストールします。</p>
+          <p class="sub">「不明なアプリのインストール」の許可を聞かれたら、Chrome に許可します。<code>_with_filter</code> 付きは Google Play 版と同じで、成人向けの絵が黒塗りになります。</p>
+        </li>
+        <li><b>モデルをダウンロード</b>
+          <p>Local Dream を開き、「CPU」の欄のモデルをダウンロードします。実写なら <b style="display:inline">Absolute Reality</b> か <b style="display:inline">ChilloutMix</b>、アニメなら <b style="display:inline">Anything V5.0</b> がおすすめです（それぞれ約1.2GB、Wi-Fi で）。</p>
+          <p class="sub">Pixel 7a は Snapdragon ではないので、NPU 用のモデルは使えません。CPU 用だけを選びます。</p>
+        </li>
+        <li><b>このページとつなぐ（どちらか）</b>
+          <p><b style="display:inline">A. かんたん：</b>Local Dream でモデルをタップして、生成画面を開いたままにします。アプリの切り替えで Chrome に戻り、このページの「つなぐ」を押します。Local Dream の生成画面を「戻る」で閉じると、つながりが切れます。</p>
+          <p><b style="display:inline">B. 便利：</b>Local Dream の右上のメニュー →「デバイス連携」→「ホストモードを開始」。このページからモデルを選べるようになり、Local Dream を開いておく必要もなくなります。</p>
+          <p class="sub">ホストモード中は、同じ Wi-Fi にいるほかの機器からも生成できる状態になります。家の Wi-Fi やモバイル回線で使い、終わったら「ホストモードを終了」してください。</p>
+        </li>
+        <li><b>初回だけ：Chrome の確認に「許可」</b>
+          <p>「つなぐ」を押すと、Chrome が「ローカル ネットワーク（端末内）の機器へのアクセス」の許可を聞いてくることがあります。「許可」を選んでください。</p>
+        </li>
+        <li><b>途中で止まるときは</b>
+          <p>Android が電池の節約のために Local Dream を止めることがあります。Android の設定 →「アプリ」→ Local Dream →「アプリの電池使用量」を「制限なし」にすると安定します。ほかのアプリを閉じてメモリを空けるのも効果があります。</p>
+        </li>
+      </ol>
+    </div>
+  </details>
+
+  <div class="hh">
+    <h2>これまでの画像</h2>
+    <button type="button" class="btn sm" id="selmode" hidden>選んで消す</button>
+  </div>
+  <div class="selbar" id="selbar" hidden>
+    <span id="selinfo">消したい画像をタップ</span>
+    <div class="hbtns">
+      <button type="button" class="btn sm" id="selall">すべて選ぶ</button>
+      <button type="button" class="btn sm danger" id="seldel" disabled>消す</button>
+      <button type="button" class="btn sm" id="selcancel">やめる</button>
+    </div>
+  </div>
+  <div class="grid" id="grid"></div>
+
+  <footer>
+    <p>画像は、このスマホに入れた <a href="https://github.com/xororz/local-dream" target="_blank" rel="noopener">Local Dream</a>（オープンソースの無料アプリ）が、スマホの中だけで作ります。画像も書いた内容も、外のサーバーには送りません。</p>
+    <p>例外は日本語の自動英訳です。オンのときだけ、書いた日本語が <a href="https://mymemory.translated.net" target="_blank" rel="noopener">MyMemory</a>（イタリアの翻訳会社 Translated が運営）に送られます。英語で書くか自動英訳をオフにすれば、どこにも送られません。</p>
+    <p>履歴の画像はこの端末のブラウザにだけ保存されます。</p>
+  </footer>
+</div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const GENP=8081,CTLP=8808;
+
+/* ---------- 選択肢 ---------- */
+const KINDS=[['実写','real'],['アニメ','anime']];
+const PRESET={
+  real:{pos:'RAW photo, best quality, photorealistic, realistic, highly detailed',neg:'worst quality, low quality, lowres, bad anatomy, bad hands, extra fingers, missing fingers, deformed, blurry, cartoon, anime, illustration, 3d render, watermark, text, signature'},
+  anime:{pos:'masterpiece, best quality',neg:'worst quality, low quality, lowres, bad anatomy, bad hands, extra fingers, missing fingers, blurry, jpeg artifacts, watermark, text, signature'}
+};
+const STYLES=[
+  ['おまかせ',''],
+  ['写真','35mm photograph, natural lighting'],
+  ['アニメ','anime style illustration, clean line art, vibrant colors'],
+  ['水彩','watercolor painting, soft washes of color, paper texture'],
+  ['油絵','oil painting, visible brush strokes, rich colors'],
+  ['浮世絵','ukiyo-e Japanese woodblock print, flat colors, bold outlines'],
+  ['絵本','children\'s picture book illustration, gentle pastel colors'],
+  ['ドット絵','pixel art, 16-bit retro game style']
+];
+const SIZES=[['512 きれい',512],['384 ふつう',384],['256 はやい',256]];
+const COUNTS=[['1枚',1],['2枚',2],['4枚',4]];
+const SCHED=[['dpm','DPM++ 2M（標準）'],['dpm_karras','DPM++ 2M Karras'],['euler_a','Euler a'],['euler_a_karras','Euler a Karras'],['euler','Euler'],['euler_karras','Euler Karras'],['dpm_sde','DPM++ 2M SDE'],['dpm_sde_karras','DPM++ 2M SDE Karras'],['lcm','LCM（LCM用のモデルだけ）']];
+const EXAMPLES=[
+  ['縁側の三毛猫','古い日本家屋の縁側でねむる三毛猫、あたたかい夕方の光'],
+  ['雨あがりの路地','雨あがりの夜の細い路地、水たまりに映るちょうちんの明かり'],
+  ['夏空と入道雲','真夏の田舎の風景、深い青空、もくもくの入道雲'],
+  ['宇宙の灯台','宇宙に浮かぶ灯台、色あざやかな星雲、幻想的、細部まで描写']
+];
+const SFW_NEG='nsfw, nude, naked';
+const ADULT_POS='adult';
+const ADULT_NEG='child, kid, teen, underage, loli, schoolgirl, school uniform';
+const MINOR_JA=/子供|子ども|こども|幼女|幼児|少女|少年|児童|園児|小学生|中学生|高校生|女子高生|女子中学生|男子高校生|未成年|幼い|赤ちゃん|赤ん坊|ランドセル|ロリ|ショタ|\bJ[KCS]\b/i;
+const MINOR_EN=/\b(child|children|kids?|teens?|teenage|teenager|preteen|tween|loli|lolita|shota|underage|minors?|schoolgirls?|schoolboys?|young girls?|little girls?|little boys?|toddlers?|bab(y|ies)|infants?|juvenile|elementary school|middle school|high school)\b/i;
+const JA=/[぀-ヿ㐀-鿿！-～]/;
+const MM='https://api.mymemory.translated.net/get';
+const MAXH=80;
+
+const ls={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const DEF={style:0,size:512,n:1,kind:'real',adult:false,autotr:true,trmail:'',neg:'',steps:20,cfg:7,sched:'dpm',gpu:false,pv:false,lock:false,seed:42,host:'127.0.0.1',modelId:'',speed:{}};
+const st=Object.assign({},DEF,ls.get('aiwl-set',{})||{});
+if(!STYLES[st.style])st.style=0;
+if(!SIZES.some(s=>s[1]===st.size))st.size=512;
+if(!COUNTS.some(c=>c[1]===st.n))st.n=1;
+if(!KINDS.some(k=>k[1]===st.kind))st.kind='real';
+if(!SCHED.some(s=>s[0]===st.sched))st.sched='dpm';
+if(!(st.steps>=4&&st.steps<=50))st.steps=20;
+if(!(st.cfg>=1&&st.cfg<=15))st.cfg=7;
+if(!st.speed||typeof st.speed!=='object')st.speed={};
+const saveSet=()=>ls.set('aiwl-set',st);
+
+/* ---------- 接続（Local Dream は 127.0.0.1:8081 で生成、ホストモード中は :8808 で操作） ---------- */
+const host=()=>{const h=String(st.host||'').trim().replace(/^https?:\/\//i,'').replace(/[\/?#].*$/,'').replace(/:\d+$/,'');return h||'127.0.0.1'};
+const isLoop=h=>/^(127(\.\d{1,3}){3}|localhost)$/i.test(h);
+const GEN=()=>`http://${host()}:${GENP}`,CTL=()=>`http://${host()}:${CTLP}`;
+function lf(url,opt,ms){
+  const o=Object.assign({mode:'cors',cache:'no-store',credentials:'omit',targetAddressSpace:isLoop(host())?'loopback':'local'},opt||{});
+  if(ms&&!o.signal&&typeof AbortSignal!=='undefined'&&AbortSignal.timeout)o.signal=AbortSignal.timeout(ms);
+  return fetch(url,o);
+}
+const TXT={'Content-Type':'text/plain;charset=UTF-8'};
+async function permState(){
+  if(!navigator.permissions||!navigator.permissions.query)return 'unknown';
+  for(const name of (isLoop(host())?['loopback-network','local-network-access','local-network']:['local-network','local-network-access'])){
+    try{const s=await navigator.permissions.query({name});if(s&&s.state)return s.state}catch(e){}
+  }
+  return 'unknown';
+}
+const inPreview=()=>location.protocol==='file:'||location.protocol==='blob:'||location.origin==='null'||/claude|anthropic/i.test(location.hostname);
+
+const C={phase:'idle',host:false,models:[],hstate:'',serving:null,herr:'',backend:false,device:'',busySel:''};
+let checking=null;
+function check(){if(!checking)checking=doCheck().finally(()=>{checking=null});return checking}
+async function doCheck(){
+  C.phase='checking';renderConn();
+  C.host=false;C.backend=false;C.device='';
+  // 許可がまだのときは Chrome の確認画面が出ている間も待てるよう、最初の問い合わせは長めに待つ
+  const p0=await permState(),tmo=p0==='granted'?2500:60000;
+  try{const r=await lf(CTL()+'/info',{},tmo);if(r.ok){const j=await r.json();if(j&&j.app==='localdream'){C.host=true;C.device=String(j.device||'')}}}catch(e){}
+  if(C.host){
+    try{const r=await lf(CTL()+'/models',{},10000);const j=await r.json();C.models=(j&&Array.isArray(j.models)?j.models:[]).filter(m=>m&&m.id)}catch(e){C.models=[]}
+    await readStatus();
+  }else C.models=[];
+  try{const r=await lf(GEN()+'/health',{},tmo);C.backend=r.ok}catch(e){C.backend=false}
+  C.perm=await permState();
+  if(C.host||C.backend)C.phase='ok';
+  else C.phase=C.perm==='denied'?'denied':'off';
+  renderConn();
+  return C.phase==='ok';
+}
+async function readStatus(){
+  try{const r=await lf(CTL()+'/status',{},4000);const j=await r.json();C.hstate=String(j.state||'');C.serving=j.serving_model_id||null;C.herr=j.message||'';return j}
+  catch(e){return null}
+}
+const modelOf=id=>C.models.find(m=>m.id===id);
+const kindOf=m=>/anything|qtea|yuki|anime|counterfeit|meina|abyss|pastel|cetus|toon|hassaku|illustr|waifu|niji|manga/i.test((m&&(m.name+' '+m.id))||'')?'anime':'real';
+const fixedSize=m=>m&&(m.is_sdxl||m.is_anima||m.dit_kind)?1024:0;
+function wantId(){
+  if(!C.host||!C.models.length)return '';
+  if(st.modelId&&modelOf(st.modelId))return st.modelId;
+  if(C.serving&&modelOf(C.serving))return C.serving;
+  const cpu=C.models.find(m=>m.run_on_cpu);return (cpu||C.models[0]).id;
+}
+function renderConn(){
+  const box=$('#conn'),t=$('#ctitle'),s=$('#csub'),b=$('#cbtns'),mc=$('#mchips');
+  box.className='conn '+(C.phase==='ok'?'ok':C.phase==='checking'?'wait':C.phase==='idle'?'':'bad');
+  let btns='';
+  mc.innerHTML='';$('#mlab').hidden=true;
+  if(C.phase==='checking'){t.textContent='Local Dream を探しています…';s.textContent='';}
+  else if(C.phase==='idle'){
+    t.textContent='まだ Local Dream とつないでいません';
+    s.textContent='Local Dream でモデルを開くか、ホストモードにしてから「つなぐ」を押してください。初回は Chrome が許可を聞いてきます。';
+    btns='<button type="button" class="btn pri" data-act="check">つなぐ</button>';
+  }else if(C.phase==='denied'){
+    t.textContent='Chrome がこのスマホ内のアプリへの接続を止めています';
+    s.textContent='アドレスバー左端のアイコンをタップ →「権限」または「サイトの設定」で、ローカル ネットワーク（端末内の機器）へのアクセスを「許可」にしてから、もう一度押してください。';
+    btns='<button type="button" class="btn pri" data-act="check">もう一度つなぐ</button>';
+  }else if(C.phase==='off'){
+    t.textContent='Local Dream が見つかりません';
+    s.textContent=inPreview()?'アプリ内のプレビューでは接続できません。GitHub Pages のページを Chrome で開いてください。':'Local Dream でモデルの生成画面を開いたままにするか、ホストモードを開始してから、もう一度押してください。'+(C.perm==='prompt'&&!isLoop(location.hostname)?'Chrome から「ローカル ネットワーク」へのアクセスの許可を聞かれたら「許可」を選んでください。':'')+'はじめての方は下の「はじめての準備」へ。';
+    btns='<button type="button" class="btn pri" data-act="check">もう一度つなぐ</button><button type="button" class="btn" data-act="guide">準備のしかた</button>';
+  }else if(C.host){
+    const w=wantId(),m=modelOf(w),run=C.hstate==='running'&&C.serving;
+    t.textContent='つながりました（ホストモード'+(C.device?'・'+C.device:'')+'）';
+    if(!C.models.length)s.textContent='ダウンロード済みのモデルがありません。Local Dream で CPU 用のモデルをダウンロードしてから「もう一度確かめる」を押してください。';
+    else if(C.busySel)s.textContent='「'+(modelOf(C.busySel)||{name:C.busySel}).name+'」を読み込み中です…';
+    else if(C.hstate==='error')s.textContent='モデルの読み込みでエラー：'+(C.herr||'不明')+'。別のモデルを選ぶか、Local Dream を開き直してください。';
+    else if(run)s.textContent='「'+((modelOf(C.serving)||{}).name||C.serving)+'」の準備ができています。';
+    else s.textContent='「画像をつくる」を押すと、選んだモデルを読み込んでから生成します（初回は少しかかります）。';
+    if(C.models.length){
+      $('#mlab').hidden=false;
+      mc.innerHTML=C.models.map(x=>{const on=x.id===w,live=run&&C.serving===x.id;return`<button type="button" class="chip" data-m="${esc(x.id)}" aria-pressed="${on}"${job?' disabled':''}>${esc(x.name||x.id)}<small>${x.run_on_cpu?'CPU':'NPU'}${live?'・準備OK':''}</small></button>`}).join('');
+    }
+    btns='<button type="button" class="btn sm" data-act="check">もう一度確かめる</button>'+(run&&!job?'<button type="button" class="btn sm" data-act="stop">モデルを止める（電池の節約）</button>':'');
+    if(m&&m.id!==appliedId){appliedId=m.id;applyKind(m,false)}
+    applySize(m);
+  }else{
+    applySize(null);
+    t.textContent='つながりました';
+    s.textContent='Local Dream で開いているモデルで生成します。Local Dream の生成画面は閉じずに、そのままにしておいてください。';
+    btns='<button type="button" class="btn sm" data-act="check">もう一度確かめる</button>';
+  }
+  b.innerHTML=btns;
+  updGo();
+}
+let appliedId='';
+function applyKind(m,tell){
+  const k=kindOf(m);if(st.kind!==k){st.kind=k;saveSet();refreshChips();if(tell)say(`「${m.name}」に合わせて、絵の種類を「${KINDS.find(x=>x[1]===k)[0]}」にしました。`)}
+}
+function applySize(m){
+  const fs=fixedSize(m);
+  document.querySelectorAll('#sizes .chip').forEach(c=>{c.disabled=!!fs});
+  $('#sizenote').textContent=fs?'このモデルは 1024×1024 固定です（とても重いので時間がかかります）。':'大きいほどきれいですが、時間がかかります。このモデル（SD1.5）は 512 が本来の大きさです。';
+}
+$('#cbtns').addEventListener('click',async e=>{
+  const b=e.target.closest('[data-act]');if(!b)return;
+  const a=b.dataset.act;
+  if(a==='check'){say('');await check();if(C.phase!=='ok'&&C.phase!=='denied')openGuide(false)}
+  else if(a==='guide')openGuide(true);
+  else if(a==='stop'){
+    try{await lf(CTL()+'/stop',{method:'POST',headers:TXT,body:JSON.stringify({model_id:C.serving||''})},5000)}catch(err){}
+    await sleep(600);await readStatus();renderConn();say('モデルを止めました。次に「画像をつくる」を押すと、また読み込みます。');
+  }
+});
+$('#mchips').addEventListener('click',e=>{
+  const b=e.target.closest('.chip');if(!b||job)return;
+  st.modelId=b.dataset.m;saveSet();
+  const m=modelOf(st.modelId);if(m){appliedId=m.id;applyKind(m,true)}
+  renderConn();
+});
+function openGuide(scroll){const g=$('#guide');g.open=true;if(scroll)g.scrollIntoView({behavior:calm()?'auto':'smooth',block:'start'})}
+
+/* ---------- 表示まわり ---------- */
+const stage=$('#stage'),reel=$('#reel'),ph=$('#ph'),go=$('#go'),msg=$('#msg'),acts=$('#acts');
+let cur=null,idx=0,hist=[],urls=new Map(),idc=0,job=null;
+let selecting=false,armedDel=0;const picked=new Set();
+const newId=()=>Date.now()*100+(idc++%100);
+const calm=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
+function say(t,alert){msg.textContent=t||'';msg.hidden=!t;msg.classList.toggle('alert',!!alert)}
+const isNet=e=>e&&(e.name==='TypeError'||e.name==='TimeoutError'||/fetch|load failed|network/i.test(String(e.message)));
+function mark(box,fn){box.querySelectorAll('.chip').forEach(c=>c.setAttribute('aria-pressed',String(fn(c))))}
+const kindLabel=k=>(KINDS.find(x=>x[1]===k)||KINDS[0])[0];
+function updMode(){
+  const b=$('#mode');b.textContent=st.adult?'成人向けON':'全年齢';b.classList.toggle('adult',st.adult);
+  $('#adultbox').classList.toggle('on',st.adult);
+}
+function curSize(){const m=C.host?modelOf(wantId()):null;return fixedSize(m)||st.size}
+function estimate(){
+  const k=curSize()+(st.gpu?'g':'c'),ms=st.speed[k];
+  if(!(ms>0))return '';
+  const one=ms*st.steps/1000,all=one*st.n;
+  const f=s=>s>=90?`約${Math.round(s/60*10)/10}分`:`約${Math.max(1,Math.round(s))}秒`;
+  return `前回の速さだと、1枚${f(one)}`+(st.n>1?`（${st.n}枚で${f(all)}）`:'')+'。';
+}
+function updGo(){
+  go.disabled=!!job||translating;
+  go.textContent=translating?'英訳中…':job?'生成中…（下で進み具合を表示）':'画像をつくる';
+  const e=estimate();
+  $('#gonote').textContent=job?'生成中は、このページを開いたままにしてください。':(e||'スマホの中で計算するので、1枚に数十秒〜数分かかります。')+(C.phase==='ok'?'':' 先に上の「つなぐ」を済ませてください。');
+}
+
+const urlOf=h=>{if(!(h.blob instanceof Blob))return '';let u=urls.get(h.id);if(!u){u=URL.createObjectURL(h.blob);urls.set(h.id,u)}return u};
+function fmtSec(ms){const s=Math.round(ms/1000);return s>=90?`${Math.floor(s/60)}分${s%60}秒`:`${s}秒`}
+function updCap(){
+  if(!cur){$('#cap').textContent='';$('#count').textContent='';$('#prev').hidden=$('#next').hidden=true;acts.hidden=true;return}
+  const bits=[cur.model||'Local Dream',`${cur.w||cur.size}px`];
+  if(cur.ms)bits.push(fmtSec(cur.ms));
+  if(cur.adult)bits.push('成人向けON');
+  $('#cap').textContent=cur.text+'（'+bits.join('・')+'）';
+  $('#count').textContent=hist.length>1?`${idx+1} / ${hist.length}`:'';
+  $('#prev').hidden=idx<=0;$('#next').hidden=idx>=hist.length-1;acts.hidden=false;
+}
+function setCur(i){idx=i;cur=hist[i]||null;updCap()}
+function goTo(i,smooth){
+  if(!hist.length){setCur(0);return}
+  i=Math.max(0,Math.min(hist.length-1,i));
+  reel.scrollTo({left:i*reel.clientWidth,behavior:smooth&&!calm()?'smooth':'auto'});
+  setCur(i);
+}
+function goToId(id,smooth){const i=hist.findIndex(h=>h.id===id);if(i<0)return false;goTo(i,smooth);return true}
+function renderReel(targetId){
+  ph.hidden=hist.length>0;
+  reel.innerHTML=hist.map(h=>`<div class="slide"><img alt="${esc(h.text)}" src="${esc(urlOf(h))}" loading="lazy" draggable="false"></div>`).join('');
+  const want=targetId!=null?targetId:cur&&cur.id;
+  const i=hist.findIndex(h=>h.id===want);
+  goTo(i<0?Math.min(idx,hist.length-1):i,false);
+}
+let scT=0;
+reel.addEventListener('scroll',()=>{clearTimeout(scT);scT=setTimeout(()=>{const w=reel.clientWidth;if(!w)return;const i=Math.round(reel.scrollLeft/w);if(i!==idx&&hist[i])setCur(i)},60)},{passive:true});
+reel.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'){e.preventDefault();goTo(idx-1,true)}else if(e.key==='ArrowRight'){e.preventDefault();goTo(idx+1,true)}});
+$('#prev').addEventListener('click',()=>goTo(idx-1,true));
+$('#next').addEventListener('click',()=>goTo(idx+1,true));
+new ResizeObserver(()=>{if(hist.length)reel.scrollLeft=idx*reel.clientWidth}).observe(reel);
+
+/* ---------- IndexedDB（履歴の画像を端末に保存） ---------- */
+const DB={db:null,
+  open(){return new Promise(res=>{try{const r=indexedDB.open('aiw-local',1);r.onupgradeneeded=()=>r.result.createObjectStore('img',{keyPath:'id'});r.onsuccess=()=>{DB.db=r.result;res(true)};r.onerror=()=>res(false)}catch(e){res(false)}})},
+  run(mode,fn){return new Promise(res=>{if(!DB.db)return res(null);try{const t=DB.db.transaction('img',mode);const q=fn(t.objectStore('img'));t.oncomplete=()=>res(q&&q.result!==undefined?q.result:true);t.onerror=()=>res(null)}catch(e){res(null)}})},
+  all(){return DB.run('readonly',s=>s.getAll())},
+  put(v){return DB.run('readwrite',s=>s.put(v))},
+  del(id){return DB.run('readwrite',s=>s.delete(id))}
+};
+let volatile=[];
+async function loadHist(targetId){
+  const all=DB.db?((await DB.all())||[]):[];
+  all.sort((a,b)=>b.id-a.id);
+  for(const old of all.slice(MAXH))await DB.del(old.id);
+  hist=volatile.concat(all.slice(0,MAXH)).sort((a,b)=>b.id-a.id).slice(0,MAXH);
+  const ids=new Set(hist.map(h=>h.id));
+  for(const [id,u] of urls){if(!ids.has(id)){URL.revokeObjectURL(u);urls.delete(id)}}
+  renderHist();renderReel(targetId);
+}
+function renderHist(){
+  const g=$('#grid');
+  $('#selmode').hidden=!hist.length||selecting;
+  g.classList.toggle('selecting',selecting);
+  if(!hist.length){g.innerHTML='<p class="empty">まだありません。つくった画像はここに並びます。</p>';return}
+  g.innerHTML=hist.map(h=>{const u=urlOf(h);return`<button type="button" class="th" data-id="${esc(h.id)}" aria-label="${esc(h.text)}"${selecting?` aria-pressed="${picked.has(h.id)}"`:''}>${u?`<img alt="" src="${esc(u)}">`:''}</button>`}).join('');
+}
+function updSel(){
+  $('#selinfo').textContent=picked.size?`${picked.size}枚を選択中`:'消したい画像をタップ';
+  const d=$('#seldel');d.disabled=!picked.size;armedDel=0;d.textContent=picked.size?`${picked.size}枚を消す`:'消す';
+  $('#selall').textContent=picked.size===hist.length&&hist.length?'選択を外す':'すべて選ぶ';
+}
+function setSelecting(on){selecting=on;picked.clear();$('#selbar').hidden=!on;renderHist();updSel()}
+
+/* ---------- 日本語→英語の翻訳（MyMemory） ---------- */
+const trCache=new Map(Object.entries(ls.get('aiw2-tr',{})||{}));
+function saveTr(){const e=[...trCache.entries()].slice(-300);ls.set('aiw2-tr',Object.fromEntries(e))}
+function unent(t){const ta=document.createElement('textarea');ta.innerHTML=t;return ta.value}
+function pieces(t,max){
+  const enc=new TextEncoder(),bytes=x=>enc.encode(x).length;
+  const parts=t.match(/[^。！？!?\n、，,]+[。！？!?\n、，,]*|[。！？!?\n、，,]+/g)||[t];
+  const outp=[];let c='';
+  for(const p of parts){
+    if(c&&bytes(c+p)>max){outp.push(c);c=''}
+    if(bytes(p)>max){let s2='';for(const ch of p){if(bytes(s2+ch)>max){outp.push(s2);s2=''}s2+=ch}c=s2}
+    else c+=p;
+  }
+  if(c.trim())outp.push(c);
+  return outp.map(x=>x.trim()).filter(Boolean);
+}
+async function tr1(q){
+  let u=MM+'?q='+encodeURIComponent(q)+'&langpair='+encodeURIComponent('ja|en');
+  if(st.trmail)u+='&de='+encodeURIComponent(st.trmail);
+  const r=await fetch(u);let j=null;try{j=await r.json()}catch(e){}
+  const code=Number(j&&j.responseStatus);
+  const txt=j&&j.responseData&&j.responseData.translatedText;
+  if(r.status===429||code===429||/YOU USED ALL AVAILABLE FREE TRANSLATIONS/i.test(txt||'')){const e=new Error('今日の無料翻訳の上限に達しました。英語で書くか、こまかい設定でメールアドレスを入れてください。');e.tr=1;throw e}
+  if(!r.ok||code!==200||typeof txt!=='string'||!txt.trim()||/^(MYMEMORY WARNING|QUERY LENGTH LIMIT|INVALID)/i.test(txt)){const e=new Error('翻訳できませんでした'+((j&&j.responseDetails)?'（'+j.responseDetails+'）':'')+'。英語で書いてみてください。');e.tr=1;throw e}
+  return unent(txt).trim();
+}
+// よく使う言葉は、画像モデルが覚えている短い英語（タグ）に直接置きかえる。［実写, アニメ］で分かれるものは配列
+const DICT={
+  '笑顔':'smile','微笑み':'light smile','ほほえみ':'light smile','黒髪':'black hair','茶髪':'brown hair','金髪':'blonde hair','銀髪':'silver hair',
+  'ロングヘア':'long hair','長い髪':'long hair','ショートヘア':'short hair','短い髪':'short hair','ボブ':'bob cut','ポニーテール':'ponytail','三つ編み':'braid',
+  '眼鏡':'glasses','メガネ':'glasses','上半身':'upper body','バストアップ':'upper body','全身':'full body','顔のアップ':'close-up','アップ':'close-up',
+  'カメラ目線':'looking at viewer','横顔':'from side','振り返り':'looking back','振り返る':'looking back','座っている':'sitting','座る':'sitting','立っている':'standing','立つ':'standing',
+  '室内':'indoors','屋内':'indoors','屋外':'outdoors','夜':'night','夕焼け':'sunset','夕暮れ':'sunset','朝':'morning','雨':'rain','雪':'snow','桜':'cherry blossoms',
+  '海':'ocean','ビーチ':'beach','砂浜':'beach','着物':'kimono','浴衣':'yukata','ドレス':'dress','スーツ':'suit','自然光':'natural lighting','逆光':'backlighting',
+  '背景ぼかし':'blurry background, bokeh','一人':'solo','1人':'solo','ひとり':'solo','帽子':'hat','文字':'text',
+  '女性':['woman','1girl'],'日本人女性':['japanese woman','1girl, japanese'],'大人の女性':['adult woman','1girl, mature female'],
+  '男性':['man','1boy'],'日本人男性':['japanese man','1boy, japanese']
+};
+const cleanEn=x=>{const t=String(x).replace(/^\s*(a|an|the)\s+/i,'').replace(/[.。]+\s*$/,'').trim();return /^[A-Z][a-z]/.test(t)?t[0].toLowerCase()+t.slice(1):t};
+async function mapLimit(arr,n,fn){const out=new Array(arr.length);let i=0;await Promise.all(Array.from({length:Math.min(n,arr.length)},async()=>{while(i<arr.length){const k=i++;out[k]=await fn(arr[k])}}));return out}
+async function trSeg(seg){
+  const key='S|'+seg;if(trCache.has(key))return trCache.get(key);
+  const tr=[];for(const c of pieces(seg,450))tr.push(JA.test(c)?await tr1(c):c);
+  const en=cleanEn(tr.join(' '));trCache.set(key,en);return en;
+}
+async function toEn(t,anime){
+  t=String(t||'').trim();
+  if(!t||!JA.test(t))return t;
+  const segs=t.split(/[、，,。．\n]+/).map(x=>x.trim()).filter(Boolean);
+  const out=await mapLimit(segs,3,async seg=>{const v=DICT[seg];if(v!=null)return Array.isArray(v)?v[anime?1:0]:v;return JA.test(seg)?trSeg(seg):seg});
+  saveTr();
+  return out.filter(Boolean).join(', ').replace(/\s+/g,' ').trim();
+}
+function showEn(t){$('#entext').textContent=t;$('#enbox').hidden=!t}
+let translating=false;
+async function translateForm(){
+  const text=$('#prompt').value.trim(),neg=$('#neg').value.trim(),anime=st.kind==='anime';
+  const en=await toEn(text,anime),enNeg=await toEn(neg,anime);
+  showEn(JA.test(text)||JA.test(neg)?en+(JA.test(neg)&&enNeg?'\n（入れたくないもの）'+enNeg:''):'');
+  return [en,enNeg];
+}
+
+/* ---------- 生成 ---------- */
+function b64bytes(b64){const bin=atob(b64);const u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return u}
+function sniff(u){if(u[0]===0x89&&u[1]===0x50&&u[2]===0x4E&&u[3]===0x47)return 'image/png';if(u[0]===0xFF&&u[1]===0xD8)return 'image/jpeg';return ''}
+function rawToPng(u,w,h,ch){
+  return new Promise(res=>{
+    const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');const im=x.createImageData(w,h);
+    for(let i=0,j=0;i<w*h;i++,j+=ch){im.data[i*4]=u[j];im.data[i*4+1]=u[j+1];im.data[i*4+2]=u[j+2];im.data[i*4+3]=255}
+    x.putImageData(im,0,0);c.toBlob(b=>res(b),'image/png');
+  });
+}
+async function toBlob(b64,fmt,w,h,ch){
+  const u=b64bytes(b64);
+  const type=fmt==='png'?'image/png':fmt==='jpeg'?'image/jpeg':sniff(u);
+  if(type&&fmt!=='raw')return new Blob([u],{type});
+  if(w&&h&&u.length>=w*h*(ch||3))return rawToPng(u,w,h,ch||3);
+  if(type)return new Blob([u],{type});
+  throw new Error('画像の形式が読み取れませんでした。');
+}
+function setJob(a,b){$('#jst').textContent=a;if(b!=null)$('#jsub').textContent=b}
+function setFill(f,loading){$('#track').classList.toggle('load',!!loading);$('#fill').style.width=Math.round(Math.max(0,Math.min(1,f))*100)+'%'}
+function connErr(){const e=new Error(C.host?'Local Dream（ホストモード）につながらなくなりました。Local Dream が止まっていないか確認して、上の「もう一度確かめる」を押してください。':'Local Dream につながりませんでした。Local Dream でモデルの生成画面を開いたままにしているか確認して、上の「もう一度確かめる」を押してください。');e.conn=true;return e}
+
+async function ensureModel(j){
+  if(!C.host)return 'Local Dream で開いているモデル';
+  const want=wantId();
+  if(!want)throw new Error('Local Dream にダウンロード済みのモデルがありません。Local Dream で CPU 用のモデルをダウンロードしてください。');
+  const m=modelOf(want),name=(m&&m.name)||want;
+  await readStatus();
+  if(C.hstate==='running'&&C.serving===want){try{const h=await lf(GEN()+'/health',{},3000);if(h.ok)return name}catch(e){}}
+  C.busySel=want;renderConn();
+  setJob('モデルを読み込み中…',`「${name}」をスマホのメモリに読み込んでいます`);setFill(0,true);
+  try{
+    const size=fixedSize(m)||j.it.size;
+    let r;
+    try{r=await lf(CTL()+'/select',{method:'POST',headers:TXT,body:JSON.stringify({model_id:want,width:size,height:size})},10000)}catch(e){throw connErr()}
+    if(!r.ok){let x=null;try{x=await r.json()}catch(e){}throw new Error('モデルを起動できませんでした'+(x&&x.error?'（'+x.error+'）':'')+'。')}
+    const t0=Date.now();
+    while(true){
+      await sleep(1000);
+      if(j.cancel)throw new Error('cancel');
+      const s=await readStatus(),sec=Math.round((Date.now()-t0)/1000);
+      if(s&&s.state==='running'&&s.serving_model_id===want){
+        try{const h=await lf(GEN()+'/health',{},3000);if(h.ok)break}catch(e){}
+      }
+      if(s&&s.state==='error'&&(!s.error_model_id||s.error_model_id===want))throw new Error('モデルの読み込みに失敗しました'+(s.message?'：'+s.message:'')+'。メモリが足りない場合は、ほかのアプリを閉じてからもう一度お試しください。');
+      if(sec>240)throw new Error('モデルの読み込みが4分たっても終わりませんでした。Local Dream を開いて状態を確認してください。');
+      setJob('モデルを読み込み中…',`「${name}」を読み込んでいます（${sec}秒経過）`);
+    }
+  }finally{C.busySel='';renderConn()}
+  return name;
+}
+
+async function genOne(j,seed,i){
+  const it=j.it;
+  const body={prompt:it.full,negative_prompt:it.negFull,steps:it.steps,cfg:it.cfg,scheduler:it.sched,seed,width:it.size,height:it.size,
+    use_opencl:!!it.gpu,output_format:'png',preview_format:'jpeg',show_diffusion_process:!!it.pv,show_diffusion_stride:Math.max(1,Math.round(it.steps/5))};
+  // 5分間なにも届かなければ止まったとみなす（CPUでも1ステップは長くて数十秒）
+  let last=Date.now();
+  const wd=setInterval(()=>{if(Date.now()-last>300000){j.stall=true;try{j.ctrl.abort()}catch(e){}}},5000);
+  const stallErr=()=>new Error('5分間、Local Dream から返事がありませんでした。Local Dream が止まったか、メモリ不足で終了した可能性があります。');
+  try{
+  let r;
+  try{r=await lf(GEN()+'/generate',{method:'POST',headers:TXT,body:JSON.stringify(body),signal:j.ctrl.signal})}
+  catch(e){if(j.cancel)throw new Error('cancel');if(j.stall)throw stallErr();throw connErr()}
+  if(!r.ok){let x=null;try{x=await r.json()}catch(e){}const m=x&&x.error&&x.error.message;throw new Error('生成できませんでした'+(m?'：'+m:'（HTTP '+r.status+'）'))}
+  if(!r.body||!r.body.getReader)throw new Error('このブラウザでは受け取れませんでした。Chrome で開いてください。');
+  const reader=r.body.getReader(),dec=new TextDecoder();
+  let buf='',fin=null,t0=performance.now(),tFirst=0;
+  const pvEl=$('#pv-'+i);
+  const handle=chunk=>{
+    let ev='',data='';
+    for(const line of chunk.split(/\r?\n/)){if(line.startsWith('event:'))ev=line.slice(6).trim();else if(line.startsWith('data:'))data+=line.slice(5).replace(/^ /,'')}
+    if(!data)return;
+    let x;try{x=JSON.parse(data)}catch(e){return}
+    const type=x.type||ev;
+    if(type==='progress'){
+      const s=Number(x.step)||0,t=Number(x.total_steps)||it.steps;
+      const now=performance.now();if(s===1&&!tFirst)tFirst=now;
+      const el=now-t0,per=s>0?el/s:0,rest=per*(t-s);
+      setFill((i+s/t)/it.n,false);
+      setJob(`${it.n>1?`${i+1}/${it.n}枚目 `:''}生成中…`,`ステップ ${s}/${t}・${fmtSec(el)}経過`+(s>1?`・残り約${fmtSec(rest)}`:''));
+      if(x.image&&pvEl){toBlob(x.image,x.format||'jpeg',it.size,it.size,3).then(b=>{const u=URL.createObjectURL(b);const im=pvEl.querySelector('img');if(im.src)URL.revokeObjectURL(im.src);im.src=u}).catch(()=>{})}
+    }else if(type==='complete'){fin=x}
+    else if(type==='error'){const e=new Error(x.message||'生成中にエラーが起きました');e.backend=true;throw e}
+  };
+  try{
+    while(true){
+      const {value,done}=await reader.read();
+      if(done)break;
+      last=Date.now();
+      buf+=dec.decode(value,{stream:true});
+      let k;while((k=buf.search(/\r?\n\r?\n/))>=0){const c=buf.slice(0,k);buf=buf.slice(k).replace(/^\r?\n\r?\n/,'');handle(c)}
+    }
+    buf+=dec.decode();if(buf.trim())handle(buf);
+  }catch(e){
+    if(j.cancel)throw new Error('cancel');
+    if(j.stall)throw stallErr();
+    if(e.backend){
+      if(/disconnect|abort/i.test(e.message))throw new Error('生成が途中で止まりました。');
+      if(/opencl|cl_|gpu/i.test(e.message))throw new Error('GPUでの計算に失敗しました：'+e.message+'。こまかい設定で「GPUで計算する」をオフにしてください。');
+      throw new Error('Local Dream でエラーが起きました：'+e.message);
+    }
+    const d=new Error('生成の途中で Local Dream との通信が切れました。Local Dream が止まったか、メモリ不足で終了した可能性があります。ほかのアプリを閉じてから、上の「もう一度つなぐ」を押してください。');d.conn=true;throw d;
+  }
+  if(!fin||!fin.image)throw new Error('画像を受け取る前に通信が切れました。Local Dream が止まったか、メモリ不足で終了した可能性があります。');
+  const blob=await toBlob(fin.image,fin.format||'',Number(fin.width)||it.size,Number(fin.height)||it.size,Number(fin.channels)||3);
+  return {blob,seed:Number(fin.seed)>=0?Number(fin.seed):seed,ms:Number(fin.generation_time_ms)||Math.round(performance.now()-t0),w:Number(fin.width)||it.size};
+  }finally{clearInterval(wd)}
+}
+
+function minorHit(s){const a=String(s||'').match(MINOR_JA);if(a)return a[0];const b=String(s||'').match(MINOR_EN);return b?b[0]:''}
+function newSeed(){return Math.floor(Math.random()*999999999)}
+
+async function runJob(it){
+  const j={it,cancel:false,ctrl:new AbortController(),urls:[]};
+  job=j;updGo();renderConn();
+  const box=$('#job');box.hidden=false;box.classList.remove('done','err');
+  $('#jbtn').textContent='やめる';
+  const row=$('#jrow');row.innerHTML='';
+  if(it.pv)for(let i=0;i<it.n;i++){const d=document.createElement('div');d.className='pv';d.id='pv-'+i;d.innerHTML='<img alt="">';row.appendChild(d)}
+  setJob('準備中…','');setFill(0,true);
+  const made=[];
+  try{
+    it.model=await ensureModel(j);
+    for(let i=0;i<it.n;i++){
+      if(j.cancel)throw new Error('cancel');
+      setJob(`${it.n>1?`${i+1}/${it.n}枚目 `:''}生成中…`,'最初のステップを計算しています');setFill(i/it.n,false);
+      const res=await genOne(j,(it.seed+i)>>>0,i);
+      const item=Object.assign({},it,{id:newId(),seed:res.seed,ms:res.ms,w:res.w});
+      if(res.ms>0&&it.steps>0){st.speed[(item.w||it.size)+(it.gpu?'g':'c')]=res.ms/it.steps;saveSet()}
+      const ok=await DB.put(Object.assign({},item,{blob:res.blob}));
+      if(!ok)volatile.unshift(Object.assign({},item,{blob:res.blob}));
+      made.push(item.id);
+      await loadHist(item.id);
+      const pv=$('#pv-'+i),b=document.createElement('button');b.type='button';b.setAttribute('aria-label','この画像を上に表示');
+      const im=document.createElement('img');im.alt='';const u=URL.createObjectURL(res.blob);j.urls.push(u);im.src=u;b.appendChild(im);
+      b.addEventListener('click',()=>{if(!goToId(item.id)){say('この画像は履歴から消されています。');return}setForm(item);stage.scrollIntoView({behavior:calm()?'auto':'smooth',block:'center'})});
+      if(pv)pv.replaceWith(b);else row.appendChild(b);
+    }
+    box.classList.add('done');
+    setJob('完成！',`${made.length}枚できました（上に表示中）。`+estimate());
+    $('#jbtn').textContent='閉じる';
+  }catch(e){
+    const cancel=e.message==='cancel';
+    for(let i=0;i<it.n;i++){const pv=$('#pv-'+i);if(pv)pv.remove()}
+    if(cancel){setJob('やめました',made.length?`${made.length}枚は履歴に保存しました。`:'');box.classList.add('done')}
+    else{box.classList.add('err');setJob('うまくいきませんでした',isNet(e)&&!e.conn?connErr().message:e.message);if(e.conn){C.phase='off';renderConn()}}
+    $('#jbtn').textContent='閉じる';
+  }finally{
+    job=null;updGo();renderConn();
+  }
+}
+$('#jbtn').addEventListener('click',()=>{
+  if(job){job.cancel=true;try{job.ctrl.abort()}catch(e){}setJob('やめています…','');return}
+  $('#job').hidden=true;$('#jrow').innerHTML='';
+});
+
+async function generate(){
+  if(job||translating)return;
+  const text=$('#prompt').value.trim();
+  if(!text){say('まず「どんな画像？」に、つくりたい絵の内容を書いてください。');$('#prompt').focus();return}
+  st.neg=$('#neg').value.trim();saveSet();
+  if(st.adult){const w=minorHit(text);if(w){say(`成人向けモードでは、子どもや未成年を思わせる言葉（「${w}」）は使えません。言葉を変えるか、成人向けモードをオフにしてください。`,true);return}}
+  say('');
+  // 接続の確認はボタンを押した直後に行う（Chrome の許可の確認はタップの直後でないと出ないことがあるため）
+  if(C.phase!=='ok'){
+    go.disabled=true;go.textContent='Local Dream を確認中…';
+    const ok=await check();updGo();
+    if(!ok){say(C.phase==='denied'?'Chrome がスマホ内のアプリへの接続を止めています。上の説明のとおり許可してください。':'Local Dream につながりません。上の「つなぐ」の説明を確認してください。',true);openGuide(false);$('#conn').scrollIntoView({behavior:calm()?'auto':'smooth',block:'start'});return}
+  }
+  let en=text,enNeg=st.neg;
+  if(st.autotr!==false&&(JA.test(text)||JA.test(st.neg))){
+    translating=true;updGo();
+    try{[en,enNeg]=await translateForm()}
+    catch(e){translating=false;updGo();say(e.tr?e.message:isNet(e)?(inPreview()?'アプリ内のプレビューでは翻訳サービスにつながりません。':'翻訳サービスにつながりませんでした。電波を確認するか、英語で書いてください。'):'翻訳できませんでした。英語で書いてみてください。',true);return}
+    translating=false;updGo();
+  }else if(JA.test(text))say('自動英訳がオフなので、日本語のまま送ります（ほぼ伝わりません）。');
+  if(st.adult){const w=minorHit(en);if(w){say(`成人向けモードでは、子どもや未成年を思わせる言葉（英訳：「${w}」）は使えません。言葉を変えるか、成人向けモードをオフにしてください。`,true);return}}
+  const seed=st.lock?Math.max(0,parseInt($('#seed').value,10)||0):newSeed();
+  $('#seed').value=seed;st.seed=seed;saveSet();
+  const m=C.host?modelOf(wantId()):null;
+  const pr=PRESET[st.kind]||PRESET.real,sty=STYLES[st.style][1];
+  const baseNeg=(m&&m.defaults&&typeof m.defaults.negative_prompt==='string'&&m.defaults.negative_prompt.trim())?m.defaults.negative_prompt.trim().replace(/,\s*$/,''):pr.neg;
+  const posT=[pr.pos];if(st.adult)posT.push(ADULT_POS);posT.push(en);if(sty)posT.push(sty);
+  const negT=[enNeg,baseNeg,st.adult?ADULT_NEG:SFW_NEG].filter(Boolean);
+  runJob({text,en,negJa:st.neg,neg:enNeg,full:posT.join(', '),negFull:negT.join(', '),style:st.style,kind:st.kind,size:fixedSize(m)||st.size,n:st.n,seed,steps:st.steps,cfg:st.cfg,sched:st.sched,gpu:!!st.gpu,pv:!!st.pv,adult:!!st.adult});
+}
+function setForm(it){
+  $('#prompt').value=it.text;$('#neg').value=(it.negJa!=null?it.negJa:it.neg)||'';
+  showEn(it.en&&it.en!==it.text?it.en:'');
+  if(STYLES[it.style])st.style=it.style;
+  if(SIZES.some(s=>s[1]===it.size))st.size=it.size;
+  if(KINDS.some(k=>k[1]===it.kind))st.kind=it.kind;
+  $('#seed').value=it.seed;st.seed=it.seed;st.neg=$('#neg').value;
+  saveSet();refreshChips();
+}
+
+/* ---------- 部品の組み立て ---------- */
+function refreshChips(){
+  mark($('#kinds'),c=>c.dataset.k===st.kind);
+  mark($('#styles'),c=>Number(c.dataset.i)===st.style);
+  mark($('#sizes'),c=>Number(c.dataset.s)===st.size);
+  mark($('#counts'),c=>Number(c.dataset.n)===st.n);
+  $('#adult').checked=!!st.adult;updMode();updGo();
+}
+$('#kinds').innerHTML=KINDS.map(x=>`<button type="button" class="chip" data-k="${x[1]}">${esc(x[0])}</button>`).join('');
+$('#styles').innerHTML=STYLES.map((x,i)=>`<button type="button" class="chip" data-i="${i}">${esc(x[0])}</button>`).join('');
+$('#sizes').innerHTML=SIZES.map(x=>`<button type="button" class="chip" data-s="${x[1]}">${esc(x[0])}</button>`).join('');
+$('#counts').innerHTML=COUNTS.map(x=>`<button type="button" class="chip" data-n="${x[1]}">${esc(x[0])}</button>`).join('');
+$('#ex').innerHTML='<span class="hint" style="margin:0;align-self:center">例：</span>'+EXAMPLES.map((x,i)=>`<button type="button" class="chip" data-i="${i}">${esc(x[0])}</button>`).join('');
+$('#sched').innerHTML=SCHED.map(x=>`<option value="${x[0]}">${esc(x[1])}</option>`).join('');
+
+$('#kinds').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;st.kind=b.dataset.k;saveSet();refreshChips()});
+$('#styles').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;st.style=Number(b.dataset.i);saveSet();refreshChips()});
+$('#sizes').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b||b.disabled)return;st.size=Number(b.dataset.s);saveSet();refreshChips()});
+$('#counts').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;st.n=Number(b.dataset.n);saveSet();refreshChips()});
+$('#ex').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;const p=$('#prompt');p.value=EXAMPLES[Number(b.dataset.i)][1];p.focus()});
+$('#adult').addEventListener('change',e=>{st.adult=e.target.checked;saveSet();refreshChips()});
+$('#autotr').checked=st.autotr!==false;
+$('#autotr').addEventListener('change',e=>{st.autotr=e.target.checked;saveSet()});
+$('#trmail').value=st.trmail||'';
+$('#trmail').addEventListener('change',e=>{st.trmail=e.target.value.trim();saveSet()});
+$('#prompt').addEventListener('input',()=>{if(!$('#enbox').hidden)showEn('')});
+$('#trbtn').addEventListener('click',async e=>{
+  const b=e.currentTarget;if(translating)return;
+  const text=$('#prompt').value.trim(),neg=$('#neg').value.trim();
+  if(!JA.test(text)&&!JA.test(neg)){showEn('');say(text?'日本語が入っていないので、そのまま使います。':'まず内容を書いてください。');return}
+  translating=true;updGo();b.disabled=true;const o=b.textContent;b.textContent='英訳中…';say('');
+  try{await translateForm()}catch(err){say(err.tr?err.message:isNet(err)?'翻訳サービスにつながりませんでした。':'翻訳できませんでした。',true)}
+  translating=false;updGo();b.disabled=false;b.textContent=o;
+});
+const numIn=(id,key,min,max,isInt)=>{const el=$(id);el.value=st[key];el.addEventListener('change',()=>{let v=isInt?parseInt(el.value,10):parseFloat(el.value);if(!isFinite(v))v=DEF[key];v=Math.max(min,Math.min(max,v));st[key]=v;el.value=v;saveSet();updGo()})};
+numIn('#steps','steps',4,50,true);numIn('#cfg','cfg',1,15,false);
+$('#sched').value=st.sched;$('#sched').addEventListener('change',e=>{st.sched=e.target.value;saveSet()});
+$('#gpu').checked=!!st.gpu;$('#gpu').addEventListener('change',e=>{st.gpu=e.target.checked;saveSet();updGo()});
+$('#pv').checked=!!st.pv;$('#pv').addEventListener('change',e=>{st.pv=e.target.checked;saveSet()});
+$('#host').value=st.host||'127.0.0.1';
+$('#host').addEventListener('change',e=>{st.host=e.target.value.trim()||'127.0.0.1';e.target.value=st.host;saveSet();C.phase='idle';renderConn()});
+const seedEl=$('#seed'),lockEl=$('#lock');
+seedEl.value=st.seed;lockEl.checked=!!st.lock;$('#neg').value=st.neg||'';
+seedEl.addEventListener('change',()=>{st.seed=Math.max(0,parseInt(seedEl.value,10)||0);seedEl.value=st.seed;saveSet()});
+lockEl.addEventListener('change',()=>{st.lock=lockEl.checked;saveSet()});
+$('#neg').addEventListener('change',()=>{st.neg=$('#neg').value.trim();saveSet()});
+
+go.addEventListener('click',generate);
+$('#prompt').addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)){e.preventDefault();generate()}});
+$('#again').addEventListener('click',()=>{
+  if(!cur||job)return;
+  if(C.phase!=='ok'){say('先に上の「つなぐ」で Local Dream とつないでください。',true);return}
+  if(cur.adult&&minorHit(cur.text+' '+cur.en)){say('この内容は成人向けモードでは作れません。',true);return}
+  const b=Object.assign({},cur,{seed:newSeed(),n:st.n,gpu:!!st.gpu,pv:!!st.pv});delete b.blob;delete b.id;delete b.ms;delete b.w;
+  say('別バージョンを頼みました。進み具合は「画像をつくる」ボタンの下に出ます。');runJob(b);
+});
+$('#copy').addEventListener('click',async e=>{
+  if(!cur)return;const b=e.currentTarget,t=cur.full+(cur.negFull?'\nNegative prompt: '+cur.negFull:'')+`\nSteps: ${cur.steps}, CFG: ${cur.cfg}, Seed: ${cur.seed}, Size: ${cur.w||cur.size}x${cur.w||cur.size}`;
+  try{await navigator.clipboard.writeText(t);const o=b.textContent;b.textContent='コピーしました';setTimeout(()=>{b.textContent=o},1600)}
+  catch(err){say('自動でコピーできませんでした。入力欄から長押しでコピーしてください。');setForm(cur)}
+});
+$('#share').addEventListener('click',async()=>{
+  if(!cur||!(cur.blob instanceof Blob))return;
+  const name=`ai-image-${cur.seed}.png`;
+  try{
+    const f=new File([cur.blob],name,{type:cur.blob.type||'image/png'});
+    if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});return}
+  }catch(err){if(err&&err.name==='AbortError')return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(cur.blob);a.download=name;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+  say('保存できないときは、上の画像を長押しして「画像をダウンロード」を選んでください。');
+});
+$('#grid').addEventListener('click',e=>{
+  const b=e.target.closest('.th');if(!b)return;
+  const it=hist.find(h=>String(h.id)===b.dataset.id);if(!it)return;
+  if(selecting){
+    if(picked.has(it.id))picked.delete(it.id);else picked.add(it.id);
+    b.setAttribute('aria-pressed',String(picked.has(it.id)));updSel();return;
+  }
+  setForm(it);say('');goToId(it.id,false);
+  stage.scrollIntoView({behavior:calm()?'auto':'smooth',block:'center'});
+});
+$('#selmode').addEventListener('click',()=>setSelecting(true));
+$('#selcancel').addEventListener('click',()=>setSelecting(false));
+$('#selall').addEventListener('click',()=>{if(picked.size===hist.length)picked.clear();else hist.forEach(h=>picked.add(h.id));renderHist();updSel()});
+$('#seldel').addEventListener('click',async e=>{
+  const b=e.currentTarget;if(!picked.size)return;
+  if(Date.now()-armedDel>4000){armedDel=Date.now();b.textContent=`本当に${picked.size}枚消す？（もう一度押す）`;return}
+  const old=hist,keep=cur&&!picked.has(cur.id)?cur.id:((old.slice(idx).find(h=>!picked.has(h.id))||old.filter(h=>!picked.has(h.id)).pop()||{}).id);
+  for(const id of picked)await DB.del(id);
+  volatile=volatile.filter(h=>!picked.has(h.id));
+  const n=picked.size;selecting=false;picked.clear();$('#selbar').hidden=true;
+  await loadHist(keep);say(`${n}枚を消しました。`);
+});
+addEventListener('pagehide',()=>{if(job){job.cancel=true;try{job.ctrl.abort()}catch(e){}}});
+
+/* ---------- はじめに ---------- */
+refreshChips();renderConn();
+DB.open().then(async()=>{await loadHist();if(hist[0])setForm(hist[0])});
+async function autoCheck(){
+  if(job||checking)return;
+  const p=await permState();
+  if(p==='granted'||p==='unknown')await check();
+  else if(p==='denied'){C.phase='denied';renderConn()}
+  else{if(C.phase!=='ok'){C.phase='idle';renderConn()}}
+  if(C.phase==='off'||C.phase==='denied'||(C.phase==='idle'&&!hist.length))openGuide(false);
+}
+autoCheck();
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&!job)autoCheck()});
+}
+</script>
+</body>
+</html>
