@@ -487,6 +487,7 @@ function renderConn(){
   }
   b.innerHTML=btns;
   $('#guide').hidden=C.phase==='ok';
+  $('#kindnote').textContent=C.host?'モデルに合わせて自動で選びます。変えたいときだけタップしてください。':'Local Dream で開いたモデルに合わせて選んでください（Anything V5.0 ならアニメ、Absolute Reality なら実写）。';
   updGo();updSum();
 }
 let appliedId='';
