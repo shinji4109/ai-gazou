@@ -82,6 +82,9 @@ h1{font-family:"Dela Gothic One",sans-serif;font-weight:400;font-size:clamp(30px
 .en[hidden]{display:none}
 .en b{display:block;font-size:12px;color:var(--mute);font-weight:700;margin-bottom:2px}
 .en p{margin:0;overflow-wrap:anywhere;white-space:pre-line}
+.en textarea{min-height:76px;font-size:15px;margin-top:4px;padding:8px 10px}
+.en .ennote{margin-top:6px;font-size:13px;color:var(--mute)}
+.en .ennote:empty{display:none}
 .trow{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-top:10px}
 .field{margin-top:26px}
 .lab{display:block;font-weight:700;margin-bottom:8px}
@@ -207,7 +210,12 @@ footer p{margin:0 0 8px}
     <label class="lab" for="prompt">どんな画像？（日本語でOK）</label>
     <textarea id="prompt" placeholder="例：夕暮れの縁側でねむる三毛猫、あたたかい光"></textarea>
     <div class="chips ex" id="ex"></div>
-    <div class="en" id="enbox" hidden><b>モデルに渡す英語</b><p id="entext"></p></div>
+    <p class="hint" style="margin-top:6px">大事な言葉は「」で囲むと強めに効きます。例：「赤いドレス」の女性、夜の街</p>
+    <div class="en" id="enbox" hidden>
+      <b>モデルに渡す英語（ここを直して「画像をつくる」を押すと、直した英語で作ります）</b>
+      <textarea id="entext" rows="3" spellcheck="false" aria-label="モデルに渡す英語"></textarea>
+      <p class="ennote" id="ennote"></p>
+    </div>
   </div>
 
   <button type="button" class="go" id="go">画像をつくる</button>
@@ -277,6 +285,8 @@ footer p{margin:0 0 8px}
           <p class="hint">同じ内容・同じシード・同じモデル・同じ大きさなら、同じ絵になります。</p>
           <label class="chk"><input type="checkbox" id="gpu">GPUで計算する（試験的）</label>
           <p class="hint">速くなることがあります。大きさごとに初回だけ準備で遅くなります。エラーや真っ黒な画像が出たらオフに戻してください。</p>
+          <label class="chk"><input type="checkbox" id="awake">生成中は画面を消さない</label>
+          <p class="hint">置いたまま待っていても、画面が消えて止まらないようにします。</p>
           <label class="chk"><input type="checkbox" id="pv">途中経過の絵を見る</label>
           <p class="hint">生成中に絵ができていく様子を表示します。そのぶん少し遅くなります。</p>
           <div class="sf">
@@ -377,14 +387,14 @@ const EXAMPLES=[
 const SFW_NEG='nsfw, nude, naked';
 const ADULT_POS='adult';
 const ADULT_NEG='child, kid, teen, underage, loli, schoolgirl, school uniform';
-const MINOR_JA=/子供|子ども|こども|幼女|幼児|少女|少年|児童|園児|小学生|中学生|高校生|女子高生|女子中学生|男子高校生|未成年|幼い|赤ちゃん|赤ん坊|ランドセル|ロリ|ショタ|\bJ[KCS]\b/i;
-const MINOR_EN=/\b(child|children|kids?|teens?|teenage|teenager|preteen|tween|loli|lolita|shota|underage|minors?|schoolgirls?|schoolboys?|young girls?|little girls?|little boys?|toddlers?|bab(y|ies)|infants?|juvenile|elementary school|middle school|high school)\b/i;
+const MINOR_JA=/子供|子ども|こども|幼女|幼児|少女|少年|児童|園児|小学生|中学生|高校生|女子高生|女子中学生|男子高校生|未成年|幼い|赤ちゃん|赤ん坊|ランドセル|セーラー服|スクール水着|スク水|体操服|ブルマ|ロリ|ショタ|\bJ[KCS]\b/i;
+const MINOR_EN=/\b(child|children|kids?|teens?|teenage|teenager|preteen|tween|loli|lolita|shota|underage|minors?|schoolgirls?|schoolboys?|young girls?|little girls?|little boys?|toddlers?|bab(y|ies)|infants?|juvenile|elementary school|middle school|high school|school uniforms?|serafuku|school swimsuits?|gym uniforms?)\b/i;
 const JA=/[぀-ヿ㐀-鿿！-～]/;
 const MM='https://api.mymemory.translated.net/get';
 const MAXH=80;
 
 const ls={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
-const DEF={style:0,size:512,n:1,kind:'real',adult:false,autotr:true,trmail:'',neg:'',steps:20,cfg:7,sched:'dpm',gpu:false,pv:false,lock:false,seed:42,host:'127.0.0.1',modelId:'',speed:{}};
+const DEF={style:0,size:512,n:1,kind:'real',adult:false,autotr:true,awake:true,trmail:'',neg:'',steps:20,cfg:7,sched:'dpm',gpu:false,pv:false,lock:false,seed:42,host:'127.0.0.1',modelId:'',speed:{}};
 const st=Object.assign({},DEF,ls.get('aiwl-set',{})||{});
 if(!STYLES[st.style])st.style=0;
 if(!SIZES.some(s=>s[1]===st.size))st.size=512;
@@ -543,7 +553,7 @@ function updGo(){
   go.disabled=!!job||translating;
   go.textContent=translating?'英訳中…':job?'生成中…（下で進み具合を表示）':'画像をつくる';
   const e=estimate();
-  $('#gonote').textContent=job?'生成中は、このページを開いたままにしてください。':(e||'スマホの中で計算するので、1枚に数十秒〜数分かかります。')+(C.phase==='ok'?'':' 先に上の「つなぐ」を済ませてください。');
+  $('#gonote').textContent=job?'生成中は Chrome でこのページを開いたままにしてください。ほかのアプリに移ると約1分で止まりますが、戻ると続きから再開します。':(e||'スマホの中で計算するので、1枚に数十秒〜数分かかります。')+(C.phase==='ok'?'':' 先に上の「つなぐ」を済ませてください。');
 }
 
 const urlOf=h=>{if(!(h.blob instanceof Blob))return '';let u=urls.get(h.id);if(!u){u=URL.createObjectURL(h.blob);urls.set(h.id,u)}return u};
@@ -647,7 +657,28 @@ const DICT={
   '海':'ocean','ビーチ':'beach','砂浜':'beach','着物':'kimono','浴衣':'yukata','ドレス':'dress','スーツ':'suit','自然光':'natural lighting','逆光':'backlighting',
   '背景ぼかし':'blurry background, bokeh','一人':'solo','1人':'solo','ひとり':'solo','帽子':'hat','文字':'text',
   '女性':['woman','1girl'],'日本人女性':['japanese woman','1girl, japanese'],'大人の女性':['adult woman','1girl, mature female'],
-  '男性':['man','1boy'],'日本人男性':['japanese man','1boy, japanese']
+  '男性':['man','1boy'],'日本人男性':['japanese man','1boy, japanese'],'女の子':['young woman','1girl'],
+  '赤髪':'red hair','青髪':'blue hair','ピンク髪':'pink hair','白髪':'white hair','緑髪':'green hair','紫髪':'purple hair','黒い髪':'black hair','茶色い髪':'brown hair',
+  'ツインテール':'twintails','お団子':'hair bun','お団子ヘア':'hair bun','前髪':'bangs','ぱっつん':'blunt bangs','巻き髪':'curly hair','ウェーブ':'wavy hair','ストレート':'straight hair','長髪':'long hair','短髪':'short hair',
+  '青い目':'blue eyes','赤い目':'red eyes','緑の目':'green eyes','茶色の目':'brown eyes','黒い目':'black eyes','金色の目':'yellow eyes','紫の目':'purple eyes',
+  '泣き顔':'crying','泣く':'crying','涙':'tears','怒り顔':'angry','怒る':'angry','照れ':'blush','照れ顔':'blush','赤面':'blush','真顔':'expressionless','無表情':'expressionless',
+  'ウインク':'one eye closed','目を閉じる':'closed eyes','目を閉じて':'closed eyes','驚き':'surprised','驚く':'surprised','口を開ける':'open mouth','にっこり':'smile','満面の笑み':'big smile',
+  'Tシャツ':'t-shirt','シャツ':'shirt','ジーンズ':'jeans','スカート':'skirt','ミニスカート':'miniskirt','ロングスカート':'long skirt','セーター':'sweater','コート':'coat','パーカー':'hoodie','ジャケット':'jacket',
+  '水着':'swimsuit','ビキニ':'bikini','和服':'kimono','エプロン':'apron','マフラー':'scarf','手袋':'gloves','ブーツ':'boots','ハイヒール':'high heels','裸足':'barefoot',
+  'イヤリング':'earrings','ネックレス':'necklace','リボン':'ribbon','カチューシャ':'hairband','麦わら帽子':'straw hat','ワンピース':'sundress','白いワンピース':'white sundress',
+  'チャイナドレス':'china dress','メイド服':'maid outfit','ウェディングドレス':'wedding dress','パジャマ':'pajamas','作業着':'work clothes','猫耳':'cat ears',
+  '寝転ぶ':'lying','寝ている':'sleeping','眠る':'sleeping','しゃがむ':'squatting','走る':'running','歩く':'walking','ジャンプ':'jumping','手を振る':'waving','ピース':['peace sign','v'],
+  '腕を組む':'crossed arms','頬杖':'head rest','後ろ姿':'from behind','見上げる':'looking up','見下ろす':'looking down','上から':'from above','下から':'from below','俯瞰':'from above','アオリ':'from below',
+  '正面':'front view','横向き':'from side','遠景':'wide shot','引き':'wide shot','手をつなぐ':'holding hands','傘をさす':'holding umbrella','本を読む':'reading book',
+  '柔らかい光':'soft lighting','木漏れ日':'dappled sunlight','ネオン':'neon lights','月明かり':'moonlight','夕日':'sunset','朝日':'sunrise','曇り':'overcast','霧':'fog',
+  '映画のような光':'cinematic lighting','ドラマチックな光':'dramatic lighting','白背景':'white background','シンプルな背景':'simple background','背景なし':'simple background',
+  '街':'city','街並み':'cityscape','夜景':'night cityscape','夜の街':'city at night','森':'forest','草原':'meadow','花畑':'flower field','公園':'park','部屋':'room','寝室':'bedroom','カフェ':'cafe',
+  '神社':'shinto shrine','寺':'temple','田んぼ':'rice field','棚田':'terraced rice fields','畑':'farm field','山':'mountain','川':'river','湖':'lake','空':'sky','青空':'blue sky','星空':'starry sky','雲':'clouds',
+  '宇宙':'outer space','駅':'train station','電車':'train','商店街':'shopping street','路地':'alley','縁側':'engawa, japanese veranda','和室':'japanese room, tatami',
+  '春':'spring','夏':'summer','秋':'autumn','冬':'winter','紅葉':'autumn leaves',
+  '猫':'cat','子猫':'kitten','犬':'dog','子犬':'puppy','三毛猫':'calico cat','黒猫':'black cat','柴犬':'shiba inu','鳥':'bird','馬':'horse','牛':'cow','うさぎ':'rabbit',
+  '美しい':'beautiful','かわいい':'cute','可愛い':'cute','美人':'beautiful woman','イケメン':'handsome man','おしゃれ':'stylish','幻想的':'fantasy, ethereal','細部まで描写':'highly detailed',
+  '二人':'two people','2人':'two people','カップル':'couple','おじいさん':'old man','おばあさん':'old woman','農家':'farmer'
 };
 const cleanEn=x=>{const t=String(x).replace(/^\s*(a|an|the)\s+/i,'').replace(/[.。]+\s*$/,'').trim();return /^[A-Z][a-z]/.test(t)?t[0].toLowerCase()+t.slice(1):t};
 async function mapLimit(arr,n,fn){const out=new Array(arr.length);let i=0;await Promise.all(Array.from({length:Math.min(n,arr.length)},async()=>{while(i<arr.length){const k=i++;out[k]=await fn(arr[k])}}));return out}
@@ -656,20 +687,40 @@ async function trSeg(seg){
   const tr=[];for(const c of pieces(seg,450))tr.push(JA.test(c)?await tr1(c):c);
   const en=cleanEn(tr.join(' '));trCache.set(key,en);return en;
 }
+// 訳文に「(」などが混ざると強調の記号として読まれてしまうので取り除く
+const noParen=x=>String(x).replace(/[()\[\]{}]/g,' ').replace(/\s+/g,' ').trim();
+const BR=/[「【『]([^」】』]*)[」】』]/g;
 async function toEn(t,anime){
   t=String(t||'').trim();
   if(!t||!JA.test(t))return t;
+  // 「A、B」は「A」、「B」として扱う
+  t=t.replace(BR,(m,inner)=>inner.split(/[、，,]/).map(x=>x.trim()).filter(Boolean).map(x=>'「'+x+'」').join('、'));
   const segs=t.split(/[、，,。．\n]+/).map(x=>x.trim()).filter(Boolean);
-  const out=await mapLimit(segs,3,async seg=>{const v=DICT[seg];if(v!=null)return Array.isArray(v)?v[anime?1:0]:v;return JA.test(seg)?trSeg(seg):seg});
+  const one=async x=>{x=x.replace(/[「」【】『』]/g,'').trim();if(!x)return '';const v=DICT[x];if(v!=null)return Array.isArray(v)?v[anime?1:0]:v;return JA.test(x)?noParen(await trSeg(x)):x};
+  const out=await mapLimit(segs,3,async seg=>{
+    if(!JA.test(seg))return seg;
+    const emph=[];const main=seg.replace(BR,(m,inner)=>{emph.push(inner.trim());return inner}).trim();
+    const parts=[];
+    if(!(emph.length===1&&main===emph[0]))parts.push(await one(main));
+    for(const e of emph){const x=await one(e);if(x)parts.push(`(${x}:1.3)`)}
+    return parts.filter(Boolean).join(', ');
+  });
   saveTr();
   return out.filter(Boolean).join(', ').replace(/\s+/g,' ').trim();
 }
-function showEn(t){$('#entext').textContent=t;$('#enbox').hidden=!t}
+// 英訳を表示する。直した英語は、日本語を変えない限り次の生成でも使う
+let enState={ja:'',en:'',edited:false};
+function showEn(t,neg,ja,edited){
+  if(!t){$('#enbox').hidden=true;enState={ja:'',en:'',edited:false};return}
+  $('#entext').value=t;$('#ennote').textContent=neg?'（入れたくないもの）'+neg:'';$('#enbox').hidden=false;
+  enState={ja:ja==null?$('#prompt').value.trim():ja,en:t,edited:!!edited};
+}
+$('#entext').addEventListener('input',()=>{enState.en=$('#entext').value.trim();enState.edited=true});
 let translating=false;
 async function translateForm(){
   const text=$('#prompt').value.trim(),neg=$('#neg').value.trim(),anime=st.kind==='anime';
   const en=await toEn(text,anime),enNeg=await toEn(neg,anime);
-  showEn(JA.test(text)||JA.test(neg)?en+(JA.test(neg)&&enNeg?'\n（入れたくないもの）'+enNeg:''):'');
+  if(JA.test(text)||JA.test(neg))showEn(en,JA.test(neg)?enNeg:'',text,false);else showEn('');
   return [en,enNeg];
 }
 
@@ -731,8 +782,8 @@ async function genOne(j,seed,i){
     use_opencl:!!it.gpu,output_format:'png',preview_format:'jpeg',show_diffusion_process:!!it.pv,show_diffusion_stride:Math.max(1,Math.round(it.steps/5))};
   // 5分間なにも届かなければ止まったとみなす（CPUでも1ステップは長くて数十秒）
   let last=Date.now();
-  const wd=setInterval(()=>{if(Date.now()-last>300000){j.stall=true;try{j.ctrl.abort()}catch(e){}}},5000);
-  const stallErr=()=>new Error('5分間、Local Dream から返事がありませんでした。Local Dream が止まったか、メモリ不足で終了した可能性があります。');
+  const wd=setInterval(()=>{if(document.visibilityState!=='visible')return;if(Date.now()-Math.max(last,visAt)>300000){j.stall=true;try{j.ctrl.abort()}catch(e){}}},5000);
+  const stallErr=()=>{const e=new Error('5分間、Local Dream から返事がありませんでした。Local Dream が止まったか、メモリ不足で終了した可能性があります。');e.conn=true;return e};
   try{
   let r;
   try{r=await lf(GEN()+'/generate',{method:'POST',headers:TXT,body:JSON.stringify(body),signal:j.ctrl.signal})}
@@ -783,12 +834,30 @@ async function genOne(j,seed,i){
   }finally{clearInterval(wd)}
 }
 
+/* ---------- 生成中に画面を消さない／ページを離れたときの再開 ---------- */
+let wakeLock=null,visAt=Date.now();
+async function holdAwake(on){
+  try{
+    if(on&&st.awake!==false&&navigator.wakeLock&&document.visibilityState==='visible'){
+      if(!wakeLock){wakeLock=await navigator.wakeLock.request('screen');wakeLock.addEventListener('release',()=>{wakeLock=null})}
+    }else if(!on&&wakeLock){const w=wakeLock;wakeLock=null;await w.release()}
+  }catch(e){wakeLock=null}
+}
+function waitVisible(j){
+  return new Promise(res=>{
+    const t=setInterval(()=>{if(j.cancel||document.visibilityState==='visible'){clearInterval(t);res()}},400);
+  });
+}
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState==='visible'){visAt=Date.now();if(job)holdAwake(true)}
+  else if(job)job.left=true;
+});
 function minorHit(s){const a=String(s||'').match(MINOR_JA);if(a)return a[0];const b=String(s||'').match(MINOR_EN);return b?b[0]:''}
 function newSeed(){return Math.floor(Math.random()*999999999)}
 
 async function runJob(it){
-  const j={it,cancel:false,ctrl:new AbortController(),urls:[]};
-  job=j;updGo();renderConn();
+  const j={it,cancel:false,left:document.visibilityState!=='visible',ctrl:new AbortController(),urls:[]};
+  job=j;updGo();renderConn();holdAwake(true);
   const box=$('#job');box.hidden=false;box.classList.remove('done','err');
   $('#jbtn').textContent='やめる';
   const row=$('#jrow');row.innerHTML='';
@@ -800,7 +869,23 @@ async function runJob(it){
     for(let i=0;i<it.n;i++){
       if(j.cancel)throw new Error('cancel');
       setJob(`${it.n>1?`${i+1}/${it.n}枚目 `:''}生成中…`,'最初のステップを計算しています');setFill(i/it.n,false);
-      const res=await genOne(j,(it.seed+i)>>>0,i);
+      let res;
+      for(let tries=0;;tries++){
+        try{res=await genOne(j,(it.seed+i)>>>0,i);break}
+        catch(e){
+          if(j.cancel||!(e.conn||j.stall)||!j.left||tries>=2)throw e;
+          j.left=false;j.stall=false;
+          setFill(i/it.n,true);
+          setJob('一時停止中','ほかのアプリに移ったため止まりました。このページに戻ると、続きから自動でやり直します。');
+          await waitVisible(j);
+          if(j.cancel)throw new Error('cancel');
+          setJob('つなぎ直しています…','');await sleep(800);
+          j.ctrl=new AbortController();
+          if(C.host)await ensureModel(j);
+          else if(!(await check()))throw connErr();
+          setJob(`${it.n>1?`${i+1}/${it.n}枚目 `:''}やり直しています…`,'最初のステップを計算しています');
+        }
+      }
       const item=Object.assign({},it,{id:newId(),seed:res.seed,ms:res.ms,w:res.w});
       if(res.ms>0&&it.steps>0){st.speed[(item.w||it.size)+(it.gpu?'g':'c')]=res.ms/it.steps;saveSet()}
       const ok=await DB.put(Object.assign({},item,{blob:res.blob}));
@@ -822,7 +907,7 @@ async function runJob(it){
     else{box.classList.add('err');setJob('うまくいきませんでした',isNet(e)&&!e.conn?connErr().message:e.message);if(e.conn){C.phase='off';renderConn()}}
     $('#jbtn').textContent='閉じる';
   }finally{
-    job=null;updGo();renderConn();
+    job=null;updGo();renderConn();holdAwake(false);
   }
 }
 $('#jbtn').addEventListener('click',()=>{
@@ -843,8 +928,15 @@ async function generate(){
     const ok=await check();updGo();
     if(!ok){say(C.phase==='denied'?'Chrome がスマホ内のアプリへの接続を止めています。上の説明のとおり許可してください。':'Local Dream につながりません。上の「つなぐ」の説明を確認してください。',true);openGuide(false);$('#conn').scrollIntoView({behavior:calm()?'auto':'smooth',block:'start'});return}
   }
-  let en=text,enNeg=st.neg;
-  if(st.autotr!==false&&(JA.test(text)||JA.test(st.neg))){
+  let en=text,enNeg=st.neg,enEdited=false;
+  if(enState.edited&&enState.ja===text&&enState.en){
+    en=enState.en;enEdited=true;
+    if(JA.test(st.neg)&&st.autotr!==false){
+      translating=true;updGo();
+      try{enNeg=await toEn(st.neg,st.kind==='anime')}catch(e){translating=false;updGo();say(e.tr?e.message:'翻訳サービスにつながりませんでした。',true);return}
+      translating=false;updGo();
+    }
+  }else if(st.autotr!==false&&(JA.test(text)||JA.test(st.neg))){
     translating=true;updGo();
     try{[en,enNeg]=await translateForm()}
     catch(e){translating=false;updGo();say(e.tr?e.message:isNet(e)?(inPreview()?'アプリ内のプレビューでは翻訳サービスにつながりません。':'翻訳サービスにつながりませんでした。電波を確認するか、英語で書いてください。'):'翻訳できませんでした。英語で書いてみてください。',true);return}
@@ -856,13 +948,14 @@ async function generate(){
   const m=C.host?modelOf(wantId()):null;
   const pr=PRESET[st.kind]||PRESET.real,sty=STYLES[st.style][1];
   const baseNeg=(m&&m.defaults&&typeof m.defaults.negative_prompt==='string'&&m.defaults.negative_prompt.trim())?m.defaults.negative_prompt.trim().replace(/,\s*$/,''):pr.neg;
-  const posT=[pr.pos];if(st.adult)posT.push(ADULT_POS);posT.push(en);if(sty)posT.push(sty);
+  // 画像モデルは先に書いた言葉ほど強く効くので、内容 → 成人の指定 → スタイル → 品質の順に並べる
+  const posT=[en];if(st.adult)posT.push(ADULT_POS);if(sty)posT.push(sty);posT.push(pr.pos);
   const negT=[enNeg,baseNeg,st.adult?ADULT_NEG:SFW_NEG].filter(Boolean);
-  runJob({text,en,negJa:st.neg,neg:enNeg,full:posT.join(', '),negFull:negT.join(', '),style:st.style,kind:st.kind,size:fixedSize(m)||st.size,n:st.n,seed,steps:st.steps,cfg:st.cfg,sched:st.sched,gpu:!!st.gpu,pv:!!st.pv,adult:!!st.adult});
+  runJob({text,en,enEdited,negJa:st.neg,neg:enNeg,full:posT.join(', '),negFull:negT.join(', '),style:st.style,kind:st.kind,size:fixedSize(m)||st.size,n:st.n,seed,steps:st.steps,cfg:st.cfg,sched:st.sched,gpu:!!st.gpu,pv:!!st.pv,adult:!!st.adult});
 }
 function setForm(it){
   $('#prompt').value=it.text;$('#neg').value=(it.negJa!=null?it.negJa:it.neg)||'';
-  showEn(it.en&&it.en!==it.text?it.en:'');
+  if(it.en&&it.en!==it.text)showEn(it.en,'',it.text,!!it.enEdited);else showEn('');
   if(STYLES[it.style])st.style=it.style;
   if(SIZES.some(s=>s[1]===it.size))st.size=it.size;
   if(KINDS.some(k=>k[1]===it.kind))st.kind=it.kind;
@@ -916,6 +1009,7 @@ const numIn=(id,key,min,max,isInt)=>{const el=$(id);el.value=st[key];el.addEvent
 numIn('#steps','steps',4,50,true);numIn('#cfg','cfg',1,15,false);
 $('#sched').value=st.sched;$('#sched').addEventListener('change',e=>{st.sched=e.target.value;saveSet()});
 $('#gpu').checked=!!st.gpu;$('#gpu').addEventListener('change',e=>{st.gpu=e.target.checked;saveSet();updGo()});
+$('#awake').checked=st.awake!==false;$('#awake').addEventListener('change',e=>{st.awake=e.target.checked;saveSet();if(job)holdAwake(e.target.checked)});
 $('#pv').checked=!!st.pv;$('#pv').addEventListener('change',e=>{st.pv=e.target.checked;saveSet()});
 $('#host').value=st.host||'127.0.0.1';
 $('#host').addEventListener('change',e=>{st.host=e.target.value.trim()||'127.0.0.1';e.target.value=st.host;saveSet();C.phase='idle';renderConn()});
