@@ -114,6 +114,14 @@ input[type=text],input[type=email]{width:100%}
 details{margin-top:24px;border:1.5px solid var(--line);border-radius:12px;padding:0 16px}
 summary{min-height:50px;display:flex;align-items:center;font-weight:700;cursor:pointer}
 .set{padding-bottom:14px}
+.setbox summary{justify-content:space-between;gap:12px}
+.setsum{font-weight:400;font-size:13px;color:var(--mute);text-align:right;overflow-wrap:anywhere}
+.sf{margin-top:18px}
+.sf:first-child{margin-top:4px}
+.sf .lab{margin-bottom:6px}
+.setbox .adultbox{margin-top:18px}
+.more{margin-top:20px}
+.badge{cursor:pointer;background:none;font:inherit;font-size:13px;font-weight:700}
 .row{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;margin:8px 0}
 .chk{display:inline-flex;align-items:center;gap:8px;min-height:44px;cursor:pointer}
 .chk input{width:20px;height:20px;accent-color:var(--blue)}
@@ -167,7 +175,7 @@ footer p{margin:0 0 8px}
       <h1>AI画像工房</h1>
       <p class="lead">スマホの中だけで生成（Local Dream 連携）・<a href="./">AI Horde 版へ</a></p>
     </div>
-    <span class="badge" id="mode">全年齢</span>
+    <button type="button" class="badge" id="mode" aria-label="成人向けモードの切り替えは設定から">全年齢</button>
   </header>
 
   <section class="conn wait" id="conn" aria-live="polite">
@@ -175,7 +183,7 @@ footer p{margin:0 0 8px}
       <span class="dot" aria-hidden="true"></span>
       <div><div class="ct" id="ctitle">確認しています…</div><div class="cs" id="csub"></div></div>
     </div>
-    <p class="mlab" id="mlab" hidden>使うモデル（タップで切り替え）</p>
+    <p class="mlab" id="mlab" hidden>モデル（タップで切り替え）</p>
     <div class="chips" id="mchips"></div>
     <div class="cb" id="cbtns"></div>
   </section>
@@ -199,45 +207,8 @@ footer p{margin:0 0 8px}
     <label class="lab" for="prompt">どんな画像？（日本語でOK）</label>
     <textarea id="prompt" placeholder="例：夕暮れの縁側でねむる三毛猫、あたたかい光"></textarea>
     <div class="chips ex" id="ex"></div>
-    <div class="trow">
-      <label class="chk"><input type="checkbox" id="autotr">日本語を自動で英訳する</label>
-      <button type="button" class="btn" id="trbtn">英訳を確認</button>
-    </div>
     <div class="en" id="enbox" hidden><b>モデルに渡す英語</b><p id="entext"></p></div>
-    <p class="hint">モデルは英語しか理解しないため、日本語は生成の前に英語へ翻訳します。英語で書いた場合はそのまま使い、翻訳サービスにも送りません。</p>
   </div>
-
-  <div class="field">
-    <label class="lab" for="neg">入れたくないもの（日本語でもOK・任意）</label>
-    <textarea id="neg" placeholder="例：メガネ、帽子、文字"></textarea>
-  </div>
-
-  <div class="field">
-    <span class="lab">絵の種類</span>
-    <div class="chips" id="kinds"></div>
-    <p class="hint" id="kindnote">使うモデルに合わせると、仕上がりが安定します（品質の指定を自動で入れます）。</p>
-  </div>
-
-  <div class="field">
-    <span class="lab">スタイル</span>
-    <div class="chips" id="styles"></div>
-  </div>
-
-  <div class="field">
-    <span class="lab">大きさ（正方形）</span>
-    <div class="chips" id="sizes"></div>
-    <p class="hint" id="sizenote">大きいほどきれいですが、時間がかかります。このモデル（SD1.5）は 512 が本来の大きさです。</p>
-  </div>
-
-  <div class="field">
-    <span class="lab">1回でつくる枚数</span>
-    <div class="chips" id="counts"></div>
-  </div>
-
-  <label class="adultbox" id="adultbox">
-    <input type="checkbox" id="adult">
-    <div><b>成人向けモード</b><span>18歳以上の方向け。オフのときは、成人向けの絵にならないよう自動で指定を加えます。オンのときは、未成年に見える絵にならないよう「成人」の指定を加え、子どもや未成年を思わせる言葉が入っていると生成しません。</span></div>
-  </label>
 
   <button type="button" class="go" id="go">画像をつくる</button>
   <p class="note" id="gonote"></p>
@@ -248,43 +219,78 @@ footer p{margin:0 0 8px}
     <div class="jrow" id="jrow"></div>
   </div>
 
-  <details>
-    <summary>こまかい設定</summary>
+  <details class="setbox" id="setbox">
+    <summary><span>設定</span><span class="setsum" id="setsum"></span></summary>
     <div class="set">
-      <div class="row">
-        <label for="steps">ステップ数</label>
-        <input type="number" id="steps" min="4" max="50" step="1" inputmode="numeric">
+      <div class="sf">
+        <span class="lab">枚数</span>
+        <div class="chips" id="counts"></div>
       </div>
-      <p class="hint">描き込みの回数です。20前後がおすすめ。減らすと速く、増やすと細かくなります。</p>
-      <div class="row">
-        <label for="cfg">指示の強さ（CFG）</label>
-        <input type="number" id="cfg" min="1" max="15" step="0.5" inputmode="decimal">
+      <div class="sf">
+        <span class="lab">大きさ</span>
+        <div class="chips" id="sizes"></div>
+        <p class="hint" id="sizenote">大きいほどきれいで、時間がかかります。</p>
       </div>
-      <p class="hint">7前後がおすすめ。上げると書いた内容に忠実に、上げすぎると色が濃く崩れます。</p>
-      <div class="field" style="margin-top:14px">
-        <label class="lab" for="sched">描き方（サンプラー）</label>
-        <select id="sched"></select>
+      <label class="adultbox" id="adultbox">
+        <input type="checkbox" id="adult">
+        <div><b>成人向けモード</b><span>18歳以上の方向け。オンのときは「成人」の指定を自動で加え、子どもや未成年を思わせる言葉があると生成しません。オフのときは、成人向けの絵にならないよう指定を加えます。</span></div>
+      </label>
+      <div class="sf">
+        <span class="lab">スタイル</span>
+        <div class="chips" id="styles"></div>
       </div>
-      <div class="row" style="margin-top:14px">
-        <label for="seed">シード</label>
-        <input type="number" id="seed" min="0" step="1" inputmode="numeric">
-        <label class="chk"><input type="checkbox" id="lock">固定する</label>
+      <div class="sf">
+        <span class="lab">絵の種類</span>
+        <div class="chips" id="kinds"></div>
+        <p class="hint" id="kindnote">モデルに合わせて自動で選びます。変えたいときだけタップしてください。</p>
       </div>
-      <p class="hint">同じ内容・同じシード・同じモデル・同じ大きさなら、同じ絵になります。</p>
-      <label class="chk"><input type="checkbox" id="gpu">GPUで計算する（試験的）</label>
-      <p class="hint">速くなることがあります。大きさごとに初回だけ準備で遅くなります。エラーや真っ黒な画像が出たらオフに戻してください。</p>
-      <label class="chk"><input type="checkbox" id="pv">途中経過の絵を見る</label>
-      <p class="hint">生成中に絵ができていく様子を表示します。そのぶん少し遅くなります。</p>
-      <div class="field" style="margin-top:14px">
-        <label class="lab" for="trmail">翻訳の回数を増やす（メールアドレス・任意）</label>
-        <input type="email" id="trmail" placeholder="空欄なら1日あたり約5,000文字まで" autocomplete="email">
-        <p class="hint">翻訳は MyMemory という無料サービスを使います。メールアドレスを入れると、1日の上限が約5,000文字から約50,000文字に増えます（登録や確認メールは不要）。</p>
+      <div class="sf">
+        <label class="lab" for="neg">入れたくないもの（任意）</label>
+        <textarea id="neg" placeholder="例：メガネ、帽子、文字"></textarea>
       </div>
-      <div class="field" style="margin-top:14px">
-        <label class="lab" for="host">接続先（ふつうは 127.0.0.1 のまま）</label>
-        <input type="text" id="host" inputmode="url" autocomplete="off" spellcheck="false">
-        <p class="hint">127.0.0.1 は「このスマホ自身」という意味です。別のスマホやパソコンから、ホストモード中の Pixel を使うときだけ、Pixel の画面に出ているアドレスを入れます。</p>
-      </div>
+
+      <details class="more">
+        <summary>くわしい設定</summary>
+        <div class="set">
+          <label class="chk"><input type="checkbox" id="autotr">日本語を自動で英訳する</label>
+          <p class="hint">モデルは英語しか理解しないため、日本語は生成の前に英語へ翻訳します。英語で書いた場合はそのまま使い、翻訳サービスにも送りません。</p>
+          <button type="button" class="btn sm" id="trbtn" style="margin-top:8px">英訳を確認</button>
+          <div class="row" style="margin-top:16px">
+            <label for="steps">ステップ数</label>
+            <input type="number" id="steps" min="4" max="50" step="1" inputmode="numeric">
+          </div>
+          <p class="hint">描き込みの回数です。20前後がおすすめ。減らすと速く、増やすと細かくなります。</p>
+          <div class="row">
+            <label for="cfg">指示の強さ（CFG）</label>
+            <input type="number" id="cfg" min="1" max="15" step="0.5" inputmode="decimal">
+          </div>
+          <p class="hint">7前後がおすすめ。上げると書いた内容に忠実に、上げすぎると色が濃く崩れます。</p>
+          <div class="sf">
+            <label class="lab" for="sched">描き方（サンプラー）</label>
+            <select id="sched"></select>
+          </div>
+          <div class="row" style="margin-top:14px">
+            <label for="seed">シード</label>
+            <input type="number" id="seed" min="0" step="1" inputmode="numeric">
+            <label class="chk"><input type="checkbox" id="lock">固定する</label>
+          </div>
+          <p class="hint">同じ内容・同じシード・同じモデル・同じ大きさなら、同じ絵になります。</p>
+          <label class="chk"><input type="checkbox" id="gpu">GPUで計算する（試験的）</label>
+          <p class="hint">速くなることがあります。大きさごとに初回だけ準備で遅くなります。エラーや真っ黒な画像が出たらオフに戻してください。</p>
+          <label class="chk"><input type="checkbox" id="pv">途中経過の絵を見る</label>
+          <p class="hint">生成中に絵ができていく様子を表示します。そのぶん少し遅くなります。</p>
+          <div class="sf">
+            <label class="lab" for="trmail">翻訳の回数を増やす（メールアドレス・任意）</label>
+            <input type="email" id="trmail" placeholder="空欄なら1日あたり約5,000文字まで" autocomplete="email">
+            <p class="hint">翻訳は MyMemory という無料サービスを使います。メールアドレスを入れると、1日の上限が約5,000文字から約50,000文字に増えます（登録や確認メールは不要）。</p>
+          </div>
+          <div class="sf">
+            <label class="lab" for="host">接続先（ふつうは 127.0.0.1 のまま）</label>
+            <input type="text" id="host" inputmode="url" autocomplete="off" spellcheck="false">
+            <p class="hint">127.0.0.1 は「このスマホ自身」という意味です。別のスマホやパソコンから、ホストモード中の Pixel を使うときだけ、Pixel の画面に出ているアドレスを入れます。</p>
+          </div>
+        </div>
+      </details>
     </div>
   </details>
 
@@ -462,27 +468,27 @@ function renderConn(){
     btns='<button type="button" class="btn pri" data-act="check">もう一度つなぐ</button><button type="button" class="btn" data-act="guide">準備のしかた</button>';
   }else if(C.host){
     const w=wantId(),m=modelOf(w),run=C.hstate==='running'&&C.serving;
-    t.textContent='つながりました（ホストモード'+(C.device?'・'+C.device:'')+'）';
+    t.textContent='つながりました'+(m?'：'+(m.name||m.id):'');
     if(!C.models.length)s.textContent='ダウンロード済みのモデルがありません。Local Dream で CPU 用のモデルをダウンロードしてから「もう一度確かめる」を押してください。';
     else if(C.busySel)s.textContent='「'+(modelOf(C.busySel)||{name:C.busySel}).name+'」を読み込み中です…';
     else if(C.hstate==='error')s.textContent='モデルの読み込みでエラー：'+(C.herr||'不明')+'。別のモデルを選ぶか、Local Dream を開き直してください。';
-    else if(run)s.textContent='「'+((modelOf(C.serving)||{}).name||C.serving)+'」の準備ができています。';
-    else s.textContent='「画像をつくる」を押すと、選んだモデルを読み込んでから生成します（初回は少しかかります）。';
-    if(C.models.length){
+    else if(run&&C.serving===w)s.textContent='';
+    else s.textContent='最初の1枚は、モデルの読み込みに少し時間がかかります。';
+    if(C.models.length>1){
       $('#mlab').hidden=false;
       mc.innerHTML=C.models.map(x=>{const on=x.id===w,live=run&&C.serving===x.id;return`<button type="button" class="chip" data-m="${esc(x.id)}" aria-pressed="${on}"${job?' disabled':''}>${esc(x.name||x.id)}<small>${x.run_on_cpu?'CPU':'NPU'}${live?'・準備OK':''}</small></button>`}).join('');
     }
-    btns='<button type="button" class="btn sm" data-act="check">もう一度確かめる</button>'+(run&&!job?'<button type="button" class="btn sm" data-act="stop">モデルを止める（電池の節約）</button>':'');
+    btns=!C.models.length?'<button type="button" class="btn sm" data-act="check">もう一度確かめる</button>':(run&&!job?'<button type="button" class="btn sm" data-act="stop">使い終わったらモデルを止める（電池の節約）</button>':'');
     if(m&&m.id!==appliedId){appliedId=m.id;applyKind(m,false)}
     applySize(m);
   }else{
     applySize(null);
     t.textContent='つながりました';
-    s.textContent='Local Dream で開いているモデルで生成します。Local Dream の生成画面は閉じずに、そのままにしておいてください。';
-    btns='<button type="button" class="btn sm" data-act="check">もう一度確かめる</button>';
+    s.textContent='Local Dream の生成画面は閉じずに、そのままにしておいてください。';
   }
   b.innerHTML=btns;
-  updGo();
+  $('#guide').hidden=C.phase==='ok';
+  updGo();updSum();
 }
 let appliedId='';
 function applyKind(m,tell){
@@ -491,7 +497,7 @@ function applyKind(m,tell){
 function applySize(m){
   const fs=fixedSize(m);
   document.querySelectorAll('#sizes .chip').forEach(c=>{c.disabled=!!fs});
-  $('#sizenote').textContent=fs?'このモデルは 1024×1024 固定です（とても重いので時間がかかります）。':'大きいほどきれいですが、時間がかかります。このモデル（SD1.5）は 512 が本来の大きさです。';
+  $('#sizenote').textContent=fs?'このモデルは 1024×1024 固定です（とても重いので時間がかかります）。':'大きいほどきれいで、時間がかかります。迷ったら 512 がおすすめです。';
 }
 $('#cbtns').addEventListener('click',async e=>{
   const b=e.target.closest('[data-act]');if(!b)return;
@@ -865,12 +871,20 @@ function setForm(it){
 }
 
 /* ---------- 部品の組み立て ---------- */
+function updSum(){
+  const el=$('#setsum');if(!el)return;
+  const parts=[kindLabel(st.kind),curSize()+'px',st.n+'枚'];
+  if(st.style)parts.push(STYLES[st.style][0]);
+  parts.push(st.adult?'成人向けON':'全年齢');
+  if(($('#neg').value||'').trim())parts.push('除外あり');
+  el.textContent=parts.join('・');
+}
 function refreshChips(){
   mark($('#kinds'),c=>c.dataset.k===st.kind);
   mark($('#styles'),c=>Number(c.dataset.i)===st.style);
   mark($('#sizes'),c=>Number(c.dataset.s)===st.size);
   mark($('#counts'),c=>Number(c.dataset.n)===st.n);
-  $('#adult').checked=!!st.adult;updMode();updGo();
+  $('#adult').checked=!!st.adult;updMode();updGo();updSum();
 }
 $('#kinds').innerHTML=KINDS.map(x=>`<button type="button" class="chip" data-k="${x[1]}">${esc(x[0])}</button>`).join('');
 $('#styles').innerHTML=STYLES.map((x,i)=>`<button type="button" class="chip" data-i="${i}">${esc(x[0])}</button>`).join('');
@@ -910,6 +924,8 @@ seedEl.value=st.seed;lockEl.checked=!!st.lock;$('#neg').value=st.neg||'';
 seedEl.addEventListener('change',()=>{st.seed=Math.max(0,parseInt(seedEl.value,10)||0);seedEl.value=st.seed;saveSet()});
 lockEl.addEventListener('change',()=>{st.lock=lockEl.checked;saveSet()});
 $('#neg').addEventListener('change',()=>{st.neg=$('#neg').value.trim();saveSet()});
+$('#neg').addEventListener('input',updSum);
+$('#mode').addEventListener('click',()=>{const b=$('#setbox');b.open=true;$('#adultbox').scrollIntoView({behavior:calm()?'auto':'smooth',block:'center'})});
 
 go.addEventListener('click',generate);
 $('#prompt').addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)){e.preventDefault();generate()}});
