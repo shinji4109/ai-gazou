@@ -307,9 +307,9 @@ footer p{margin:0 0 8px}
           <p class="sub">Pixel 7a は Snapdragon ではないので、NPU 用のモデルは使えません。CPU 用だけを選びます。</p>
         </li>
         <li><b>このページとつなぐ（どちらか）</b>
-          <p><b style="display:inline">A. かんたん：</b>Local Dream でモデルをタップして、生成画面を開いたままにします。アプリの切り替えで Chrome に戻り、このページの「つなぐ」を押します。Local Dream の生成画面を「戻る」で閉じると、つながりが切れます。</p>
-          <p><b style="display:inline">B. 便利：</b>Local Dream の右上のメニュー →「デバイス連携」→「ホストモードを開始」。このページからモデルを選べるようになり、Local Dream を開いておく必要もなくなります。</p>
-          <p class="sub">ホストモード中は、同じ Wi-Fi にいるほかの機器からも生成できる状態になります。家の Wi-Fi やモバイル回線で使い、終わったら「ホストモードを終了」してください。</p>
+          <p><b style="display:inline">A. おすすめ（ほかの人は使えません）：</b>Local Dream でモデルをタップして、生成画面を開いたままにします。アプリの切り替えで Chrome に戻り、このページの「つなぐ」を押します。このスマホの中からしか使えないので、同じ Wi-Fi のほかの人からは使えません。Local Dream の生成画面を「戻る」で閉じると、つながりが切れます。</p>
+          <p class="sub">Local Dream の設定にある「LAN からのアクセスを許可」は、オフのままにしてください（最初からオフです）。</p>
+          <p><b style="display:inline">B. ページでモデルを切り替えたいとき：</b>Local Dream の右上のメニュー →「デバイス連携」→「ホストモードを開始」。ただしホストモードには合言葉がなく、同じ Wi-Fi にいる人なら誰でもこのスマホで生成できる状態になります。使い終わったら必ず「ホストモードを終了」してください。</p>
         </li>
         <li><b>初回だけ：Chrome の確認に「許可」</b>
           <p>「つなぐ」を押すと、Chrome が「ローカル ネットワーク（端末内）の機器へのアクセス」の許可を聞いてくることがあります。「許可」を選んでください。</p>
@@ -456,7 +456,7 @@ function renderConn(){
   if(C.phase==='checking'){t.textContent='Local Dream を探しています…';s.textContent='';}
   else if(C.phase==='idle'){
     t.textContent='まだ Local Dream とつないでいません';
-    s.textContent='Local Dream でモデルを開くか、ホストモードにしてから「つなぐ」を押してください。初回は Chrome が許可を聞いてきます。';
+    s.textContent='Local Dream でモデルをタップして生成画面を開いたまま、Chrome に戻って「つなぐ」を押してください。初回は Chrome が許可を聞いてきます。';
     btns='<button type="button" class="btn pri" data-act="check">つなぐ</button>';
   }else if(C.phase==='denied'){
     t.textContent='Chrome がこのスマホ内のアプリへの接続を止めています';
@@ -464,7 +464,7 @@ function renderConn(){
     btns='<button type="button" class="btn pri" data-act="check">もう一度つなぐ</button>';
   }else if(C.phase==='off'){
     t.textContent='Local Dream が見つかりません';
-    s.textContent=inPreview()?'アプリ内のプレビューでは接続できません。GitHub Pages のページを Chrome で開いてください。':'Local Dream でモデルの生成画面を開いたままにするか、ホストモードを開始してから、もう一度押してください。'+(C.perm==='prompt'&&!isLoop(location.hostname)?'Chrome から「ローカル ネットワーク」へのアクセスの許可を聞かれたら「許可」を選んでください。':'')+'はじめての方は下の「はじめての準備」へ。';
+    s.textContent=inPreview()?'アプリ内のプレビューでは接続できません。GitHub Pages のページを Chrome で開いてください。':'Local Dream でモデルをタップして生成画面を開いたままにしてから、もう一度押してください。'+(C.perm==='prompt'&&!isLoop(location.hostname)?'Chrome から「ローカル ネットワーク」へのアクセスの許可を聞かれたら「許可」を選んでください。':'')+'はじめての方は下の「はじめての準備」へ。';
     btns='<button type="button" class="btn pri" data-act="check">もう一度つなぐ</button><button type="button" class="btn" data-act="guide">準備のしかた</button>';
   }else if(C.host){
     const w=wantId(),m=modelOf(w),run=C.hstate==='running'&&C.serving;
@@ -472,8 +472,7 @@ function renderConn(){
     if(!C.models.length)s.textContent='ダウンロード済みのモデルがありません。Local Dream で CPU 用のモデルをダウンロードしてから「もう一度確かめる」を押してください。';
     else if(C.busySel)s.textContent='「'+(modelOf(C.busySel)||{name:C.busySel}).name+'」を読み込み中です…';
     else if(C.hstate==='error')s.textContent='モデルの読み込みでエラー：'+(C.herr||'不明')+'。別のモデルを選ぶか、Local Dream を開き直してください。';
-    else if(run&&C.serving===w)s.textContent='';
-    else s.textContent='最初の1枚は、モデルの読み込みに少し時間がかかります。';
+    else s.textContent=(run&&C.serving===w?'':'最初の1枚は、モデルの読み込みに少し時間がかかります。')+'ホストモード中は、同じ Wi-Fi の人もこのスマホで生成できる状態です。使い終わったら Local Dream でホストモードを終了してください。';
     if(C.models.length>1){
       $('#mlab').hidden=false;
       mc.innerHTML=C.models.map(x=>{const on=x.id===w,live=run&&C.serving===x.id;return`<button type="button" class="chip" data-m="${esc(x.id)}" aria-pressed="${on}"${job?' disabled':''}>${esc(x.name||x.id)}<small>${x.run_on_cpu?'CPU':'NPU'}${live?'・準備OK':''}</small></button>`}).join('');
